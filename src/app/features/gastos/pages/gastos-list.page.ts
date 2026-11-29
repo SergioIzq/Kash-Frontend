@@ -180,7 +180,7 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
                                             Importe
                                             <p-sortIcon field="importe" />
                                         </th>
-                                        <th style="min-width:10rem">Acciones</th>
+                                        <th style="min-width:11rem">Acciones</th>
                                     </tr>
                                 </ng-template>
 
@@ -203,9 +203,11 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
                                             <span class="font-bold text-red-500">- {{ gasto.importe | hideAmount:'currency' }}</span>
                                         </td>
                                         <td>
-                                            <p-button icon="pi pi-pencil" class="mr-2" [rounded]="true" [outlined]="true" (click)="editGasto(gasto)" pTooltip="Editar" />
-                                            <p-button icon="pi pi-copy" class="mr-2" severity="secondary" [rounded]="true" [outlined]="true" (click)="duplicarGasto(gasto)" pTooltip="Duplicar con fecha de hoy" />
-                                            <p-button icon="pi pi-trash" severity="danger" [rounded]="true" [outlined]="true" (click)="deleteGasto(gasto)" />
+                                            <div class="flex flex-nowrap gap-2">
+                                                <p-button icon="pi pi-pencil" [rounded]="true" [outlined]="true" (click)="editGasto(gasto)" pTooltip="Editar" />
+                                                <p-button icon="pi pi-copy" severity="secondary" [rounded]="true" [outlined]="true" (click)="duplicarGasto(gasto)" pTooltip="Duplicar con fecha de hoy" />
+                                                <p-button icon="pi pi-trash" severity="danger" [rounded]="true" [outlined]="true" (click)="deleteGasto(gasto)" />
+                                            </div>
                                         </td>
                                     </tr>
                                 </ng-template>
@@ -257,10 +259,10 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
                                                 </div>
                                             </div>
 
-                                            <div class="flex justify-end gap-2 pt-3 border-t border-surface-200 dark:border-surface-700">
-                                                <p-button icon="pi pi-pencil" label="Editar" severity="secondary" [outlined]="true" size="small" (click)="editGasto(gasto)" />
-                                                <p-button icon="pi pi-copy" label="Duplicar" severity="secondary" [outlined]="true" size="small" (click)="duplicarGasto(gasto)" />
-                                                <p-button icon="pi pi-trash" label="Eliminar" severity="danger" [outlined]="true" size="small" (click)="deleteGasto(gasto)" />
+                                            <div class="grid grid-cols-3 gap-2 pt-3 border-t border-surface-200 dark:border-surface-700">
+                                                <p-button icon="pi pi-pencil" severity="secondary" [outlined]="true" size="small" class="w-full" styleClass="w-full" ariaLabel="Editar" (click)="editGasto(gasto)" />
+                                                <p-button icon="pi pi-copy" severity="secondary" [outlined]="true" size="small" class="w-full" styleClass="w-full" ariaLabel="Duplicar" (click)="duplicarGasto(gasto)" />
+                                                <p-button icon="pi pi-trash" severity="danger" [outlined]="true" size="small" class="w-full" styleClass="w-full" ariaLabel="Eliminar" (click)="deleteGasto(gasto)" />
                                             </div>
                                         </div>
                                     }
@@ -347,7 +349,7 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
                                     Importe
                                     <p-sortIcon field="importe" />
                                 </th>
-                                <th style="min-width:10rem">Acciones</th>
+                                <th style="min-width:11rem">Acciones</th>
                             </tr>
                         </ng-template>
 
@@ -370,9 +372,11 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
                                     <span class="font-bold text-red-500">- {{ gasto.importe | hideAmount:'currency' }}</span>
                                 </td>
                                 <td>
-                                    <p-button icon="pi pi-pencil" class="mr-2" [rounded]="true" [outlined]="true" (click)="editGasto(gasto)" pTooltip="Editar" />
-                                            <p-button icon="pi pi-copy" class="mr-2" severity="secondary" [rounded]="true" [outlined]="true" (click)="duplicarGasto(gasto)" pTooltip="Duplicar con fecha de hoy" />
-                                    <p-button icon="pi pi-trash" severity="danger" [rounded]="true" [outlined]="true" (click)="deleteGasto(gasto)" />
+                                    <div class="flex flex-nowrap gap-2">
+                                        <p-button icon="pi pi-pencil" [rounded]="true" [outlined]="true" (click)="editGasto(gasto)" pTooltip="Editar" />
+                                        <p-button icon="pi pi-copy" severity="secondary" [rounded]="true" [outlined]="true" (click)="duplicarGasto(gasto)" pTooltip="Duplicar con fecha de hoy" />
+                                        <p-button icon="pi pi-trash" severity="danger" [rounded]="true" [outlined]="true" (click)="deleteGasto(gasto)" />
+                                    </div>
                                 </td>
                             </tr>
                         </ng-template>
@@ -470,10 +474,10 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
                                             </div>
                                         </div>
 
-                                        <div class="flex justify-end gap-2 pt-3 border-t border-surface-200 dark:border-surface-700">
-                                            <p-button icon="pi pi-pencil" label="Editar" severity="secondary" [outlined]="true" size="small" (click)="editGasto(gasto)" />
-                                                <p-button icon="pi pi-copy" label="Duplicar" severity="secondary" [outlined]="true" size="small" (click)="duplicarGasto(gasto)" />
-                                            <p-button icon="pi pi-trash" label="Eliminar" severity="danger" [outlined]="true" size="small" (click)="deleteGasto(gasto)" />
+                                        <div class="grid grid-cols-3 gap-2 pt-3 border-t border-surface-200 dark:border-surface-700">
+                                            <p-button icon="pi pi-pencil" severity="secondary" [outlined]="true" size="small" class="w-full" styleClass="w-full" ariaLabel="Editar" (click)="editGasto(gasto)" />
+                                                <p-button icon="pi pi-copy" severity="secondary" [outlined]="true" size="small" class="w-full" styleClass="w-full" ariaLabel="Duplicar" (click)="duplicarGasto(gasto)" />
+                                            <p-button icon="pi pi-trash" severity="danger" [outlined]="true" size="small" class="w-full" styleClass="w-full" ariaLabel="Eliminar" (click)="deleteGasto(gasto)" />
                                         </div>
                                     </div>
                                 }
