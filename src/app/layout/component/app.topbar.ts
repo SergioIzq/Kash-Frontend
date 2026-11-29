@@ -67,11 +67,8 @@ import { AuthStore } from '../../core/stores/auth.store';
 
         <div class="layout-topbar-actions">
             <div class="layout-config-menu">
-                <button type="button" class="layout-topbar-action layout-topbar-action-highlight" routerLink="/alta-rapida" title="Alta rápida de gasto o ingreso">
+                <button type="button" class="layout-topbar-action" routerLink="/alta-rapida" title="Alta rápida de gasto o ingreso">
                     <i class="pi pi-plus"></i>
-                </button>
-                <button type="button" class="layout-topbar-action" (click)="descargarGuia()" title="Descargar Guía de Usuario">
-                    <i class="pi pi-file-pdf"></i>
                 </button>
                 <button type="button" class="layout-topbar-action" (click)="toggleDarkMode()">
                     <i [ngClass]="{ 'pi ': true, 'pi-moon': layoutService.isDarkTheme(), 'pi-sun': !layoutService.isDarkTheme() }"></i>
@@ -152,13 +149,6 @@ export class AppTopbar {
 
     toggleDarkMode() {
         this.layoutService.layoutConfig.update((state) => ({ ...state, darkTheme: !state.darkTheme }));
-    }
-
-    descargarGuia() {
-        const link = document.createElement('a');
-        link.href = '/guia-usuario-Kash.pdf';
-        link.download = 'Guia-Usuario-Kash.pdf';
-        link.click();
     }
 
     logout() {

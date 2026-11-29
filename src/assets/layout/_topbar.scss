@@ -12,11 +12,14 @@
     transition: left var(--layout-section-transition-duration);
     display: flex;
     align-items: center;
+    // Separación mínima entre el logo y los iconos aunque falte espacio.
+    gap: 1rem;
 
     .layout-topbar-logo-container {
         width: 20rem;
         display: flex;
         align-items: center;
+        flex-shrink: 0;
     }
 
     .layout-topbar-logo {
@@ -155,6 +158,23 @@
 
         .layout-topbar-menu-content {
             flex-direction: column;
+        }
+
+        .layout-topbar-actions,
+        .layout-config-menu {
+            gap: 0.5rem;
+        }
+    }
+}
+
+// En móvil no caben el menú, el logo con texto y los 5 iconos con los márgenes de escritorio:
+// se juntaban contra el logo. Se reduce el espaciado y se deja solo el icono del logo.
+@media (max-width: 575px) {
+    .layout-topbar {
+        padding: 0 1rem;
+
+        .layout-topbar-logo span {
+            display: none;
         }
     }
 }
