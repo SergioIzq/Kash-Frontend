@@ -6,13 +6,14 @@ import { StyleClassModule } from 'primeng/styleclass';
 import { AvatarModule } from 'primeng/avatar';
 import { AppConfigurator } from './app.configurator';
 import { AppLogo } from './app.logo';
+import { AppBusquedaGlobal } from './app.busqueda-global';
 import { LayoutService } from '../service/layout.service';
 import { AuthStore } from '../../core/stores/auth.store';
 
 @Component({
     selector: 'app-topbar',
     standalone: true,
-    imports: [RouterModule, CommonModule, StyleClassModule, AvatarModule, AppConfigurator, AppLogo],
+    imports: [RouterModule, CommonModule, StyleClassModule, AvatarModule, AppConfigurator, AppLogo, AppBusquedaGlobal],
     styles: [
         `
             :host ::ng-deep .custom-avatar {
@@ -67,6 +68,7 @@ import { AuthStore } from '../../core/stores/auth.store';
 
         <div class="layout-topbar-actions">
             <div class="layout-config-menu">
+                <app-busqueda-global />
                 <button type="button" class="layout-topbar-action" routerLink="/alta-rapida" title="Alta rápida de gasto o ingreso">
                     <i class="pi pi-plus"></i>
                 </button>

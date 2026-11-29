@@ -46,7 +46,6 @@ export class AppComponent implements OnInit {
             emptyFilterMessage: 'No se encontraron resultados'
         });
         
-        this.primeng.ripple.set(true);
         // ----------------------------------------------------
 
 

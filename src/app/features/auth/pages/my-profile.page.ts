@@ -14,6 +14,7 @@ import { DialogModule } from 'primeng/dialog';
 
 // Tu Arquitectura
 import { AuthStore } from '@/core/stores/auth.store';
+import { BackupService } from '@/core/services/backup.service';
 import { BasePageComponent, BasePageTemplateComponent } from '@sergioizq/ngx-crud-ui';
 
 @Component({
@@ -135,6 +136,17 @@ import { BasePageComponent, BasePageTemplateComponent } from '@sergioizq/ngx-cru
                     Genera un token de acceso personal para autenticar integraciones externas, como el Atajo de iPhone. Generar un token nuevo invalida cualquier token anterior.
                 </p>
                 <p-button label="Crear token para Atajo iPhone" icon="pi pi-key" (onClick)="onGenerateApiToken()" [loading]="generatingToken()"></p-button>
+            </div>
+
+            <div class="card surface-card shadow-2 border-round p-6 mt-2">
+                <h3 class="text-900 font-semibold text-xl mb-2 mt-0">Copia de seguridad</h3>
+                <p class="text-600 mb-4">
+                    Descarga todos tus datos (movimientos, programados, cuentas, catálogos, reglas, presupuestos y objetivos) en un archivo JSON para guardarlo donde quieras.
+                </p>
+                <p-button label="Descargar copia de seguridad" icon="pi pi-download" (onClick)="descargarCopia()" [loading]="descargandoCopia()"></p-button>
+                @if (progresoCopia()) {
+                    <small class="text-500 block mt-2">{{ progresoCopia() }}</small>
+                }
             </div>
 
             <p-dialog header="Token de acceso generado" [visible]="tokenDialogVisible()" (visibleChange)="onTokenDialogVisibleChange($event)" [modal]="true" [style]="{ width: '600px' }" [closable]="true">
@@ -261,6 +273,24 @@ export class MyProfilePage extends BasePageComponent implements OnInit {
     // --- Token de acceso API ---
 
     generatingToken = signal(false);
+
+    private readonly backupService = inject(BackupService);
+    descargandoCopia = signal(false);
+    progresoCopia = signal('');
+
+    async descargarCopia() {
+        this.descargandoCopia.set(true);
+        try {
+            const { registros, errores } = await this.backupService.descargar((hechos, total) => this.progresoCopia.set(`Recopilando datos… ${hechos} de ${total}`));
+            this.progresoCopia.set(
+                errores.length ? `Copia descargada (${registros} registros). No se pudo incluir: ${errores.join(', ')}.` : `Copia descargada con ${registros} registros.`
+            );
+        } catch {
+            this.progresoCopia.set('No se pudo generar la copia de seguridad.');
+        } finally {
+            this.descargandoCopia.set(false);
+        }
+    }
     apiToken = signal<string | null>(null);
     tokenDialogVisible = signal(false);
 

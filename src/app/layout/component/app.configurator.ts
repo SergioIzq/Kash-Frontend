@@ -4,17 +4,17 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { $t, updatePreset, updateSurfacePalette } from '@primeuix/themes';
 import Aura from '@primeuix/themes/aura';
-import Lara from '@primeuix/themes/lara';
-import Nora from '@primeuix/themes/nora';
 import { PrimeNG } from 'primeng/config';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { LayoutService } from '../service/layout.service';
 
-const presets = {
-    Aura,
-    Lara,
-    Nora
-} as const;
+// Aura es el tema por defecto (ya va en app.config). Lara y Nora pesan ~200 kB y casi nadie los usa:
+// se descargan solo cuando el usuario los elige, en vez de en el arranque de la app.
+const presets: Record<string, () => Promise<any>> = {
+    Aura: () => Promise.resolve(Aura),
+    Lara: () => import('@primeuix/themes/lara').then((m) => m.default),
+    Nora: () => import('@primeuix/themes/nora').then((m) => m.default)
+};
 
 declare type KeyOfType<T> = keyof T extends infer U ? U : never;
 
@@ -108,6 +108,9 @@ export class AppConfigurator {
 
     presets = Object.keys(presets);
 
+    /** Preset ya descargado: de él salen las paletas de colores primarios. */
+    private presetCargado = signal<any>(Aura);
+
     showMenuModeButton = signal(!this.router.url.includes('auth'));
 
     menuModeOptions = [
@@ -115,12 +118,12 @@ export class AppConfigurator {
         { label: 'Overlay', value: 'overlay' }
     ];
 
-    ngOnInit() {
+    async ngOnInit() {
         if (isPlatformBrowser(this.platformId)) {
             const config = this.layoutService.layoutConfig();
-            
-            // Aplicar preset guardado
-            this.onPresetChange(config.preset);
+
+            // Aplicar preset guardado (puede requerir descargarlo antes de aplicar los colores)
+            await this.onPresetChange(config.preset);
             
             // Aplicar color primario guardado
             if (config.primary) {
@@ -290,7 +293,7 @@ export class AppConfigurator {
     menuMode = computed(() => this.layoutService.layoutConfig().menuMode);
 
     primaryColors = computed<SurfacesType[]>(() => {
-        const presetPalette = presets[this.layoutService.layoutConfig().preset as KeyOfType<typeof presets>].primitive;
+        const presetPalette = this.presetCargado().primitive;
         const colors = ['emerald', 'green', 'lime', 'orange', 'amber', 'yellow', 'teal', 'cyan', 'sky', 'blue', 'indigo', 'violet', 'purple', 'fuchsia', 'pink', 'rose'];
         const palettes: SurfacesType[] = [{ name: 'noir', palette: {} }];
 
@@ -452,9 +455,11 @@ export class AppConfigurator {
         }
     }
 
-    onPresetChange(event: any) {
+    async onPresetChange(event: any) {
+        const cargar = presets[event] ?? presets['Aura'];
+        const preset = await cargar();
+        this.presetCargado.set(preset);
         this.layoutService.layoutConfig.update((state) => ({ ...state, preset: event }));
-        const preset = presets[event as KeyOfType<typeof presets>];
         const surfacePalette = this.surfaces.find((s) => s.name === this.selectedSurfaceColor())?.palette;
         $t().preset(preset).preset(this.getPresetExt()).surfacePalette(surfacePalette).use({ useDefaultOptions: true });
     }

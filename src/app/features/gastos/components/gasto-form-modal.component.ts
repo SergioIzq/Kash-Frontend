@@ -18,6 +18,9 @@ import { Gasto } from '@/core/models';
 
 // Servicios
 import { GastoService } from '@/core/services/api/gasto.service';
+import { EstadoPresupuesto, PlanificacionService } from '@/core/services/planificacion.service';
+import { ExtrasEditables, MovimientoExtra, MovimientoExtraService } from '@/core/services/api/movimiento-extra.service';
+import { InputNumberModule } from 'primeng/inputnumber';
 import { ConceptoService } from '@/core/services/api/concepto.service';
 import { CategoriaService } from '@/core/services/api/categoria.service';
 import { CuentaService } from '@/core/services/api/cuenta.service';
@@ -36,6 +39,9 @@ import { PersonaStore } from '@/features/personas/store/persona.store';
 // Catálogo completo con scroll perezoso + botón "cerrar teclado" en el header del desplegable
 import { CatalogItem, CargadorCatalogoScroll } from '@/shared/utils/catalogo-scroll.util';
 import { CerrarTecladoBotonComponent } from '@/shared/components';
+
+/** Gasto emitido por el formulario junto con sus datos opcionales (se guardan aparte). */
+export type GastoGuardado = Partial<Gasto> & { extras?: ExtrasEditables; habiaExtras?: boolean };
 
 interface GastoFormData extends Omit<Partial<Gasto>, 'fecha'> {
     fecha?: Date | string;
@@ -57,7 +63,8 @@ interface GastoFormData extends Omit<Partial<Gasto>, 'fecha'> {
         DatePickerModule,
         AutoCompleteModule,
         TooltipModule,
-        CerrarTecladoBotonComponent
+        CerrarTecladoBotonComponent,
+        InputNumberModule
     ],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
@@ -167,6 +174,16 @@ interface GastoFormData extends Omit<Partial<Gasto>, 'fecha'> {
                     }
                     @if (newCategoriaMessage()) {
                         <small class="text-blue-600 block mt-1"><i class="pi pi-info-circle"></i> {{ newCategoriaMessage() }}</small>
+                    }
+                    @if (avisoPresupuesto(); as p) {
+                        @let total = p.gastado + (isEditMode() ? 0 : formData.importe || 0);
+                        <small class="block mt-1" [class.text-red-500]="total > p.limite!" [class.text-orange-500]="total <= p.limite! && total >= p.limite! * 0.8" [class.text-600]="total < p.limite! * 0.8">
+                            <i class="pi pi-chart-bar"></i>
+                            Presupuesto del mes: {{ p.gastado | number: '1.2-2' }} de {{ p.limite | number: '1.2-2' }} €
+                            @if (!isEditMode() && formData.importe) {
+                                · con este gasto {{ total | number: '1.2-2' }} € ({{ (total / p.limite!) * 100 | number: '1.0-0' }} %)
+                            }
+                        </small>
                     }
                 </div>
 
@@ -334,11 +351,65 @@ interface GastoFormData extends Omit<Partial<Gasto>, 'fecha'> {
                     <label for="descripcion" class="font-semibold text-gray-700 block mb-2">Descripción / Notas</label>
                     <textarea id="descripcion" pTextarea [(ngModel)]="formData.descripcion" rows="3" class="w-full" styleClass="w-full" placeholder="Añadir detalles adicionales..."></textarea>
                 </div>
+
+                <div class="col-span-12">
+                    <button type="button" class="p-link text-sm text-primary font-semibold" (click)="parteCompartidaVisible.set(!parteCompartidaVisible())">
+                        <i [class]="parteCompartidaVisible() ? 'pi pi-chevron-down' : 'pi pi-chevron-right'"></i>
+                        <i class="pi pi-users ml-1"></i> Gasto compartido: indicar lo que me deben
+                    </button>
+                    @if (parteCompartidaVisible()) {
+                        <div class="surface-50 border-round p-3 mt-2">
+                            <p class="text-500 text-sm mt-0 mb-3">
+                                Se registra el gasto completo en tu cuenta. Añade solo la parte que te debe la otra persona (por ejemplo, pagas 60 € y te debe 30 €).
+                            </p>
+                            @if (personaIdSeleccionada()) {
+                                <label class="font-medium text-gray-700 block mb-2 text-sm">Parte de {{ nombrePersona() }}</label>
+                                <div class="flex gap-2 items-center">
+                                    <p-inputnumber [(ngModel)]="importePersona" mode="currency" currency="EUR" locale="es-ES" [min]="0" placeholder="0,00 €" inputStyleClass="w-full" class="flex-1" />
+                                    <p-button label="Mitad" size="small" [text]="true" (onClick)="importePersona = mitadImporte()" />
+                                </div>
+                                <small class="text-500 block mt-1">Verás el importe pendiente en «Gastos compartidos».</small>
+                            } @else {
+                                <small class="text-500 block">Selecciona primero a la persona en «Terceros».</small>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <div class="col-span-12">
+                    <button type="button" class="p-link text-sm text-primary font-semibold" (click)="masOpciones.set(!masOpciones())">
+                        <i [class]="masOpciones() ? 'pi pi-chevron-down' : 'pi pi-chevron-right'"></i> Más opciones: etiquetas y ticket
+                    </button>
+                </div>
+
+                @if (masOpciones()) {
+                    <div class="col-span-12 field">
+                        <label class="font-medium text-gray-700 block mb-2 text-sm">Etiquetas</label>
+                        <input pInputText class="w-full" [(ngModel)]="etiquetasTexto" placeholder="Separadas por comas, p. ej. vacaciones-2026, reforma" />
+                        @if (listaEtiquetas().length) {
+                            <div class="flex flex-wrap gap-1 mt-2">
+                                @for (e of listaEtiquetas(); track e) { <span class="text-xs surface-100 border-round px-2 py-1">#{{ e }}</span> }
+                            </div>
+                        }
+                    </div>
+
+                    <div class="col-span-12 md:col-span-6 field">
+                        <label class="font-medium text-gray-700 block mb-2 text-sm">Foto o PDF del ticket</label>
+                        <input type="file" accept="image/*,application/pdf" class="text-sm w-full" (change)="onTicket($event)" />
+                        @if (ticketExistente()) {
+                            <a [href]="ticketExistente()" target="_blank" rel="noopener" class="text-sm text-primary block mt-1"><i class="pi pi-paperclip"></i> Ver ticket guardado</a>
+                        }
+                    </div>
+
+                }
             </div>
 
             <ng-template pTemplate="footer">
                 <div class="flex justify-end gap-2 p-3 surface-border border-top-1">
                     <p-button label="Cancelar" icon="pi pi-times" [text]="true" severity="secondary" [disabled]="guardando()" (onClick)="onCancel()" />
+                    @if (isEditMode()) {
+                        <p-button label="Dividir" icon="pi pi-clone" [outlined]="true" severity="secondary" [disabled]="guardando()" (onClick)="dividir.emit()" pTooltip="Repartir este gasto en varias categorías" tooltipPosition="top" />
+                    }
                     @if (!isEditMode()) {
                         <p-button label="Guardar y nuevo" icon="pi pi-plus" [outlined]="true" [disabled]="guardando()" (onClick)="onSave(true)" pTooltip="Guarda y deja el formulario listo para otro, con la misma fecha y cuenta" tooltipPosition="top" />
                     }
@@ -376,6 +447,25 @@ export class GastoFormModalComponent {
     private cuentaStore = inject(CuentaStore);
     private formaPagoStore = inject(FormaPagoStore);
     private gastoService = inject(GastoService);
+    private planificacion = inject(PlanificacionService);
+
+    /** Presupuesto de la categoría elegida (si tiene), para avisar antes de pasarse. */
+    avisoPresupuesto = signal<EstadoPresupuesto | null>(null);
+
+    private actualizarAvisoPresupuesto(): void {
+        const categoriaId = this.selectedCategoria?.id;
+        if (!categoriaId) {
+            this.avisoPresupuesto.set(null);
+            return;
+        }
+        this.planificacion
+            .estadoCategoria(categoriaId)
+            .then((estado) => {
+                // La categoría pudo cambiar mientras llegaba la respuesta.
+                if (this.selectedCategoria?.id === categoriaId) this.avisoPresupuesto.set(estado);
+            })
+            .catch(() => this.avisoPresupuesto.set(null));
+    }
     private conceptoService = inject(ConceptoService);
     private categoriaService = inject(CategoriaService);
     private cuentaService = inject(CuentaService);
@@ -396,8 +486,66 @@ export class GastoFormModalComponent {
     gasto = input<Partial<Gasto> | null>(null);
     /** La página lo pone a true mientras espera al servidor; el panel no se cierra hasta que confirma. */
     guardando = input(false);
-    save = output<Partial<Gasto>>();
-    saveAndNew = output<Partial<Gasto>>();
+    save = output<GastoGuardado>();
+    saveAndNew = output<GastoGuardado>();
+
+    // --- Datos opcionales (tabla aparte en el backend): se guardan tras el gasto ---
+    private movimientoExtraService = inject(MovimientoExtraService);
+    masOpciones = signal(false);
+    parteCompartidaVisible = signal(false);
+    etiquetasTexto = '';
+    importePersona: number | null = null;
+    private ticket: File | null = null;
+    private extraExistente: MovimientoExtra | null = null;
+    ticketExistente = signal<string | null>(null);
+
+    listaEtiquetas(): string[] {
+        return [...new Set(this.etiquetasTexto.split(',').map((e) => e.trim().toLowerCase()).filter(Boolean))];
+    }
+
+    personaIdSeleccionada(): string | null {
+        const p = this.selectedPersona;
+        return p && typeof p === 'object' && p.id ? p.id : null;
+    }
+
+    nombrePersona(): string {
+        const p = this.selectedPersona;
+        return p && typeof p === 'object' ? p.nombre : '';
+    }
+
+    mitadImporte(): number | null {
+        return this.formData.importe ? Math.round((this.formData.importe / 2) * 100) / 100 : null;
+    }
+
+    onTicket(event: Event): void {
+        this.ticket = (event.target as HTMLInputElement).files?.[0] ?? null;
+    }
+
+    private cargarExtras(gastoId: string | undefined): void {
+        this.etiquetasTexto = '';
+        this.importePersona = null;
+        this.parteCompartidaVisible.set(false);
+        this.ticket = null;
+        this.extraExistente = null;
+        this.ticketExistente.set(null);
+        if (!gastoId) return;
+        this.movimientoExtraService
+            .porMovimiento('gasto')
+            .then((mapa) => {
+                const extra = mapa.get(gastoId);
+                if (!extra || this.gasto()?.id !== gastoId) return;
+                this.extraExistente = extra;
+                this.etiquetasTexto = (extra.etiquetas ?? '').split(',').join(', ');
+                this.importePersona = extra.importePersona;
+                this.ticketExistente.set(extra.adjuntoUrl);
+                this.masOpciones.set(!!(extra.etiquetas || extra.adjuntoUrl));
+                this.parteCompartidaVisible.set(!!extra.importePersona);
+                // Lo cargado no cuenta como cambio del usuario.
+                this.estadoInicial = this.snapshotFormulario();
+            })
+            .catch(() => undefined);
+    }
+    dividir = output<void>();
     cancel = output<void>();
 
     // Estado del formulario
@@ -517,7 +665,10 @@ export class GastoFormModalComponent {
         this.sugeridoFormaPago.set(false);
         this.sugeridoProveedor.set(false);
         this.sugeridoPersona.set(false);
+        this.masOpciones.set(false);
+        this.cargarExtras(this.isEditMode() ? gastoData?.id : undefined);
         this.estadoInicial = this.snapshotFormulario();
+        this.actualizarAvisoPresupuesto();
     }
 
     onImporteChange(value: number | null): void {
@@ -746,6 +897,7 @@ export class GastoFormModalComponent {
             this.formData.categoriaNombre = categoriaAsociada.nombre;
             this.newCategoriaMessage.set(''); // Limpiar mensaje si se asigna una categoría existente
             this.messageService.add({ severity: 'info', summary: 'Info', detail: `Categoría ${value.categoriaNombre} asignada` });
+            this.actualizarAvisoPresupuesto();
         }
 
         // Sugerencia: pre-rellenar cuenta/forma de pago/importe/proveedor/persona con el
@@ -798,6 +950,8 @@ export class GastoFormModalComponent {
         // El catálogo completo de Concepto se filtra por categoría: al cambiarla hay que
         // reiniciar el scroll para no arrastrar páginas de la categoría anterior.
         this.conceptoScroll.reset();
+        // El ngModel de la categoría se actualiza en el mismo ciclo: se lee tras él.
+        queueMicrotask(() => this.actualizarAvisoPresupuesto());
     }
 
     onCategoriaBlur() {
@@ -992,6 +1146,7 @@ export class GastoFormModalComponent {
         this.conceptoScroll.reset();
     }
     onCategoriaClear() {
+        this.avisoPresupuesto.set(null);
         this.selectedCategoria = null;
         this.formData.categoriaId = undefined;
         this.formData.categoriaNombre = undefined;
@@ -1116,12 +1271,23 @@ export class GastoFormModalComponent {
             fecha: this.formatearFecha(this.formData.fecha)
         };
 
+        const conExtras: GastoGuardado = {
+            ...gastoToSave,
+            extras: {
+                etiquetas: this.listaEtiquetas(),
+                personaId: this.personaIdSeleccionada(),
+                importePersona: this.personaIdSeleccionada() ? this.importePersona : null,
+                ticket: this.ticket
+            },
+            habiaExtras: !!this.extraExistente
+        };
+
         // No se cierra aquí: la página cierra (o reinicia para "y nuevo") cuando el servidor confirma,
         // así un error no hace perder lo escrito.
         if (yNuevo) {
-            this.saveAndNew.emit(gastoToSave);
+            this.saveAndNew.emit(conExtras);
         } else {
-            this.save.emit(gastoToSave);
+            this.save.emit(conExtras);
         }
     }
 
@@ -1223,6 +1389,9 @@ export class GastoFormModalComponent {
             item(this.selectedPersona),
             this.formData.importe ?? null,
             this.formData.descripcion ?? '',
+            this.listaEtiquetas().join(','),
+            this.importePersona ?? null,
+            this.ticket?.name ?? null,
             this.formatearFecha(this.formData.fecha)
         ]);
     }

@@ -1,4 +1,6 @@
-import { Component, inject, ChangeDetectionStrategy, ViewChild } from '@angular/core';
+import { ConciliarCuentaComponent } from '../components/conciliar-cuenta.component';
+import { TooltipModule } from 'primeng/tooltip';
+import { Component, inject, ChangeDetectionStrategy, ViewChild, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
@@ -22,7 +24,7 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
 @Component({
     selector: 'app-cuentas-list-page',
     standalone: true,
-    imports: [CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, DataViewModule, CuentaFormModalComponent, BasePageTemplateComponent, HelpGlossaryComponent, HideAmountPipe],
+    imports: [CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, DataViewModule, CuentaFormModalComponent, ConciliarCuentaComponent, TooltipModule, BasePageTemplateComponent, HelpGlossaryComponent, HideAmountPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     styles: [`
         /* Toolbar responsive en móvil */
@@ -44,7 +46,7 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
         }
     `],
     template: `
-        <ngxc-base-page-template [loading]="cuentaStore.loading()" [skeletonType]="'table'">
+        <ngxc-base-page-template [loading]="cuentaStore.loading() && !cuentaStore.hasData()" [skeletonType]="'table'">
             <div class="card surface-ground px-4 py-5 md:px-6 lg:px-8">
                 <div class="surface-card shadow-2 border-round p-6">
 
@@ -113,6 +115,7 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
                                     <span [class]="'font-bold ' + (cuenta.saldo >= 0 ? 'text-green-600' : 'text-red-600')"> {{ cuenta.saldo | hideAmount:'currency' }} </span>
                                 </td>
                                 <td>
+                                    <p-button icon="pi pi-check-square" class="mr-2" severity="secondary" [rounded]="true" [outlined]="true" (click)="abrirConciliacion(cuenta)" pTooltip="Conciliar con el banco" />
                                     <p-button icon="pi pi-pencil" class="mr-2" [rounded]="true" [outlined]="true" (click)="editCuenta(cuenta)" />
                                     <p-button icon="pi pi-trash" severity="danger" [rounded]="true" [outlined]="true" (click)="deleteCuenta(cuenta)" />
                                 </td>
@@ -181,6 +184,7 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
                                         </div>
 
                                         <div class="flex justify-end gap-2 pt-3">
+                                            <p-button icon="pi pi-check-square" label="Conciliar" severity="secondary" [outlined]="true" size="small" (click)="abrirConciliacion(cuenta)" />
                                             <p-button icon="pi pi-pencil" label="Editar" severity="secondary" [outlined]="true" size="small" (click)="editCuenta(cuenta)" />
                                             <p-button icon="pi pi-trash" label="Eliminar" severity="danger" [outlined]="true" size="small" (click)="deleteCuenta(cuenta)" />
                                         </div>
@@ -199,6 +203,8 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
                         </ng-template>
                     </p-dataView>
                     }
+
+                    <app-conciliar-cuenta [visible]="conciliacionVisible()" (visibleChange)="conciliacionVisible.set($event)" [cuenta]="cuentaAConciliar()" (ajustada)="reloadCuentas()" />
 
                     <app-cuenta-form-modal [visible]="cuentaDialog" [cuenta]="currentCuenta" (visibleChange)="cuentaDialog = $event" (save)="onSaveCuenta($event)" (cancel)="hideDialog()" />
                 </div>
@@ -288,7 +294,7 @@ export class CuentasListPage extends BasePageComponent {
     /**
      * Recargar cuentas con los filtros actuales
      */
-    private reloadCuentas() {
+    reloadCuentas() {
         this.cuentaStore.loadPaginated({
             page: this.pageNumber,
             pageSize: this.pageSize,
@@ -337,6 +343,14 @@ export class CuentasListPage extends BasePageComponent {
                 this.showError((error as HttpErrorLike).message || 'Error al crear la cuenta');
             }
         }
+    }
+
+    conciliacionVisible = signal(false);
+    cuentaAConciliar = signal<Cuenta | null>(null);
+
+    abrirConciliacion(cuenta: Cuenta) {
+        this.cuentaAConciliar.set(cuenta);
+        this.conciliacionVisible.set(true);
     }
 
     editCuenta(cuenta: Cuenta) {

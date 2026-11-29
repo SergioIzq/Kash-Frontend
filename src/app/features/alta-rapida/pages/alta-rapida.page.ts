@@ -12,6 +12,7 @@ import { MessageService } from 'primeng/api';
 import { MoneyInputComponent, TransaccionesHabitualesChipsComponent, TransaccionHabitualSeleccionada, CerrarTecladoBotonComponent } from '@/shared/components';
 
 import { GastoService } from '@/core/services/api/gasto.service';
+import { PlanificacionService } from '@/core/services/planificacion.service';
 import { IngresoService } from '@/core/services/api/ingreso.service';
 import { ConceptoService } from '@/core/services/api/concepto.service';
 import { CategoriaService } from '@/core/services/api/categoria.service';
@@ -342,6 +343,7 @@ export class AltaRapidaPage {
     private readonly messageService = inject(MessageService);
     private readonly gastoService = inject(GastoService);
     private readonly ingresoService = inject(IngresoService);
+    private readonly planificacion = inject(PlanificacionService);
     private readonly gastosStore = inject(GastosStore);
     private readonly ingresosStore = inject(IngresosStore);
     private readonly conceptoStore = inject(ConceptoStore);
@@ -850,6 +852,7 @@ export class AltaRapidaPage {
 
             this.messageService.add({ severity: 'success', summary: 'Guardado', detail: this.tipo() === 'gasto' ? 'Gasto registrado correctamente.' : 'Ingreso registrado correctamente.' });
             this.habitualesRefresco.update((v) => v + 1);
+            this.planificacion.invalidar();
             this.resetFormulario();
             setTimeout(() => this.importeInput()?.focus());
         } catch {

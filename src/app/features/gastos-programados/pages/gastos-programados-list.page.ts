@@ -1,4 +1,4 @@
-import { Component, inject, ChangeDetectionStrategy, ViewChild } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy, ViewChild, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
@@ -18,11 +18,12 @@ import { LayoutService } from '@/layout/service/layout.service';
 import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
 import { GastoProgramadoFormModalComponent } from '../components/gasto-programado-form-modal.component';
 import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
+import { SugerenciasRecurrentesComponent } from '../components/sugerencias-recurrentes.component';
 
 @Component({
     selector: 'app-gastos-programados-list-page',
     standalone: true,
-    imports: [CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, TagModule, DataViewModule, BasePageTemplateComponent, GastoProgramadoFormModalComponent, HelpGlossaryComponent, HideAmountPipe],
+    imports: [CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, TagModule, DataViewModule, BasePageTemplateComponent, GastoProgramadoFormModalComponent, HelpGlossaryComponent, HideAmountPipe, SugerenciasRecurrentesComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
     styles: [`
         /* Toolbar responsive en móvil */
@@ -44,7 +45,7 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
         }
     `],
     template: `
-        <ngxc-base-page-template [loading]="gastosStore.loading()" [skeletonType]="'table'">
+        <ngxc-base-page-template [loading]="gastosStore.loading() && gastosStore.gastosProgramados().length === 0" [skeletonType]="'table'">
             <div class="card surface-ground px-4 py-5 md:px-6 lg:px-8">
                 <div class="surface-card shadow-2 border-round p-6">
 
@@ -58,6 +59,8 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                             <p-button icon="pi pi-refresh" severity="secondary" outlined (onClick)="refreshTable()" pTooltip="Actualizar" />
                         </ng-template>
                     </p-toolbar>
+
+                    <app-sugerencias-recurrentes [refresco]="refrescoSugerencias()" (programar)="programarSugerencia($event)" />
 
                     @if (!layout.isMobileView()) {
                     <p-table
@@ -274,6 +277,8 @@ export class GastosProgramadosListPage extends BasePageComponent {
 
     // Propiedades del modal
     gastoDialog: boolean = false;
+    /** Se incrementa al guardar para recalcular las sugerencias de gastos recurrentes. */
+    refrescoSugerencias = signal(0);
     currentGasto: Partial<GastoProgramado> | null = null;
 
     constructor() {
@@ -321,6 +326,12 @@ export class GastosProgramadosListPage extends BasePageComponent {
         this.showInfo('Datos actualizados', 'Actualización');
     }
 
+    /** Abre el alta con los datos de una sugerencia de gasto recurrente. */
+    programarSugerencia(prefill: Partial<GastoProgramado>) {
+        this.currentGasto = prefill;
+        this.gastoDialog = true;
+    }
+
     openNew() {
         this.currentGasto = null;
         this.gastoDialog = true;
@@ -345,6 +356,7 @@ export class GastosProgramadosListPage extends BasePageComponent {
             } else {
                 await this.gastosStore.createGasto(gasto);
                 this.showSuccess('Gasto programado creado correctamente');
+                this.refrescoSugerencias.update((v) => v + 1);
             }
             this.hideDialog();
         } catch {

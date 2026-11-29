@@ -2,10 +2,7 @@ import { inject } from '@angular/core';
 import { Router, CanActivateFn } from '@angular/router';
 import { AuthStore } from '../stores/auth.store';
 import { toObservable } from '@angular/core/rxjs-interop';
-import { filter, map, take, from, switchMap } from 'rxjs';
-
-// Constante con la key de tu localStorage (Asegúrate que coincida con la de tu AuthService)
-const USER_STORAGE_KEY = 'user_data'; // ⚠️ CAMBIA ESTO por tu key real
+import { filter, map, take } from 'rxjs';
 
 export const authGuard: CanActivateFn = (route, state) => {
     const authStore = inject(AuthStore);
@@ -14,21 +11,19 @@ export const authGuard: CanActivateFn = (route, state) => {
     return toObservable(authStore.initialized).pipe(
         filter(initialized => initialized === true),
         take(1),
-        switchMap(async () => {
-            // Si está en proceso de logout, redirigir inmediatamente a login
+        map(() => {
             if (authStore.isLoggingOut()) {
                 return router.createUrlTree(['/auth/login']);
             }
-            
-            // Verificar sesión antes de permitir acceso
-            const isValidSession = await authStore.checkSession();
-            
-            if (isValidSession) {
+
+            // Sin petición al servidor en cada navegación: la sesión ya se valida al arrancar y cada
+            // 5 minutos, y cualquier 401 la cierra desde el interceptor. Así cambiar de pantalla es inmediato.
+            if (authStore.isAuthenticated()) {
                 return true;
             }
 
-            return router.createUrlTree(['/auth/login'], { 
-                queryParams: { returnUrl: state.url } 
+            return router.createUrlTree(['/auth/login'], {
+                queryParams: { returnUrl: state.url }
             });
         })
     );

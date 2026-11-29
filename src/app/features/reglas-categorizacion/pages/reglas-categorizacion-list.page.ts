@@ -64,7 +64,7 @@ import { LayoutService } from '@/layout/service/layout.service';
         }
     `],
     template: `
-        <ngxc-base-page-template [loading]="store.loading()" [skeletonType]="'table'">
+        <ngxc-base-page-template [loading]="store.loading() && !store.hasData()" [skeletonType]="'table'">
             <div class="card surface-ground px-4 py-5 md:px-6 lg:px-8">
                 <div class="surface-card shadow-2 border-round p-6">
 

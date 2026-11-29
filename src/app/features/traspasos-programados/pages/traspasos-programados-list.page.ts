@@ -62,7 +62,7 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
         }
     `],
     template: `
-        <ngxc-base-page-template [loading]="traspasosStore.loading()" [skeletonType]="'table'">
+        <ngxc-base-page-template [loading]="traspasosStore.loading() && !traspasosStore.hasData()" [skeletonType]="'table'">
             <div class="card surface-ground px-4 py-5 md:px-6 lg:px-8">
                 <div class="surface-card shadow-2 border-round p-6">
                     <p-toolbar class="mb-6 gap-2 p-6">

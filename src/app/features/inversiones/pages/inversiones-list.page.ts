@@ -48,9 +48,7 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
         .kpi-card {
             border-radius: 12px;
             padding: 1.5rem;
-            transition: box-shadow 0.2s;
         }
-        .kpi-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,.12); }
         .gain { color: #22c55e; }
         .loss { color: #ef4444; }
         .neutral { color: var(--text-color-secondary); }
@@ -71,15 +69,9 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
         .live-dot.connected {
             background: #22c55e;
             box-shadow: 0 0 0 0 rgba(34,197,94,.6);
-            animation: pulse-green 2s infinite;
         }
         .live-dot.disconnected {
             background: #94a3b8;
-        }
-        @keyframes pulse-green {
-            0%   { box-shadow: 0 0 0 0 rgba(34,197,94,.6); }
-            70%  { box-shadow: 0 0 0 6px rgba(34,197,94,0); }
-            100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); }
         }
         .help-section-title {
             font-size: .7rem;

@@ -1,0 +1,187 @@
+import { Component, ChangeDetectionStrategy, ElementRef, HostListener, inject, signal, viewChild } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+import { DialogModule } from 'primeng/dialog';
+import { firstValueFrom } from 'rxjs';
+import { GastoService } from '@/core/services/api/gasto.service';
+import { IngresoService } from '@/core/services/api/ingreso.service';
+import { ConceptoService } from '@/core/services/api/concepto.service';
+import { ProveedorService } from '@/core/services/api/proveedor.service';
+import { PersonaService } from '@/core/services/api/persona.service';
+import { CuentaService } from '@/core/services/api/cuenta.service';
+import { CategoriaService } from '@/core/services/api/categoria.service';
+
+interface Resultado {
+    grupo: string;
+    icono: string;
+    titulo: string;
+    detalle: string;
+    ruta: string[];
+    query?: Record<string, string>;
+}
+
+const RETARDO_MS = 300;
+const POR_GRUPO = 5;
+
+/** Buscador global (Ctrl+K): movimientos y catálogos desde cualquier pantalla. */
+@Component({
+    selector: 'app-busqueda-global',
+    standalone: true,
+    imports: [CommonModule, FormsModule, DialogModule],
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    styles: [
+        `
+            .resultado { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.75rem; border-radius: 8px; cursor: pointer; }
+            .resultado.activo, .resultado:hover { background: var(--surface-hover); }
+            .grupo { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: var(--text-color-secondary); padding: 0.75rem 0.75rem 0.25rem; }
+            kbd { font-size: 0.7rem; border: 1px solid var(--surface-border); border-radius: 4px; padding: 0 0.3rem; }
+        `
+    ],
+    template: `
+        <button type="button" class="layout-topbar-action" (click)="abrir()" title="Buscar (Ctrl+K)">
+            <i class="pi pi-search"></i>
+        </button>
+
+        <p-dialog [(visible)]="visible" [modal]="true" [dismissableMask]="true" [showHeader]="false" position="top" [style]="{ width: '40rem', maxWidth: '94vw', marginTop: '10vh' }" (onShow)="enfocar()" (onHide)="limpiar()">
+            <div class="flex items-center gap-2 pt-3 pb-2 border-bottom-1 surface-border">
+                <i class="pi pi-search text-500"></i>
+                <input #campo type="text" class="flex-1 border-none outline-none bg-transparent text-lg text-color" placeholder="Buscar gastos, ingresos, conceptos, proveedores…" [ngModel]="texto()" (ngModelChange)="buscar($event)" (keydown)="teclado($event)" />
+                <kbd>Esc</kbd>
+            </div>
+
+            <div class="py-2" style="max-height: 60vh; overflow-y: auto">
+                @if (texto().trim().length < 2) {
+                    <div class="text-500 text-sm p-3">Escribe al menos 2 letras. Usa ↑ ↓ y Enter para abrir.</div>
+                } @else if (buscando() && resultados().length === 0) {
+                    <div class="text-500 text-sm p-3">Buscando…</div>
+                } @else if (resultados().length === 0) {
+                    <div class="text-500 text-sm p-3">Sin resultados para «{{ texto() }}».</div>
+                } @else {
+                    @for (r of resultados(); track $index; let i = $index) {
+                        @if (i === 0 || resultados()[i - 1].grupo !== r.grupo) {
+                            <div class="grupo">{{ r.grupo }}</div>
+                        }
+                        <div class="resultado" [class.activo]="i === activo()" (click)="ir(r)" (mouseenter)="activo.set(i)">
+                            <i [class]="r.icono + ' text-500'"></i>
+                            <div class="flex flex-col min-w-0">
+                                <span class="font-medium truncate">{{ r.titulo }}</span>
+                                @if (r.detalle) { <span class="text-xs text-500 truncate">{{ r.detalle }}</span> }
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+        </p-dialog>
+    `
+})
+export class AppBusquedaGlobal {
+    private readonly router = inject(Router);
+    private readonly gastoService = inject(GastoService);
+    private readonly ingresoService = inject(IngresoService);
+    private readonly conceptoService = inject(ConceptoService);
+    private readonly proveedorService = inject(ProveedorService);
+    private readonly personaService = inject(PersonaService);
+    private readonly cuentaService = inject(CuentaService);
+    private readonly categoriaService = inject(CategoriaService);
+
+    private readonly campo = viewChild<ElementRef<HTMLInputElement>>('campo');
+
+    visible = false;
+    texto = signal('');
+    resultados = signal<Resultado[]>([]);
+    buscando = signal(false);
+    activo = signal(0);
+
+    private temporizador: ReturnType<typeof setTimeout> | null = null;
+    private ultimaBusqueda = 0;
+
+    @HostListener('document:keydown', ['$event'])
+    atajo(event: KeyboardEvent): void {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+            event.preventDefault();
+            this.abrir();
+        }
+    }
+
+    abrir(): void {
+        this.visible = true;
+    }
+
+    enfocar(): void {
+        setTimeout(() => this.campo()?.nativeElement.focus());
+    }
+
+    limpiar(): void {
+        this.texto.set('');
+        this.resultados.set([]);
+        this.activo.set(0);
+    }
+
+    buscar(texto: string): void {
+        this.texto.set(texto);
+        this.activo.set(0);
+        if (this.temporizador) clearTimeout(this.temporizador);
+        if (texto.trim().length < 2) {
+            this.resultados.set([]);
+            return;
+        }
+        this.temporizador = setTimeout(() => this.ejecutar(texto.trim()), RETARDO_MS);
+    }
+
+    teclado(event: KeyboardEvent): void {
+        const total = this.resultados().length;
+        if (event.key === 'ArrowDown' && total) {
+            event.preventDefault();
+            this.activo.set((this.activo() + 1) % total);
+        } else if (event.key === 'ArrowUp' && total) {
+            event.preventDefault();
+            this.activo.set((this.activo() - 1 + total) % total);
+        } else if (event.key === 'Enter' && total) {
+            event.preventDefault();
+            this.ir(this.resultados()[this.activo()]);
+        }
+    }
+
+    ir(r: Resultado): void {
+        this.visible = false;
+        this.router.navigate(r.ruta, { queryParams: r.query });
+    }
+
+    private async ejecutar(texto: string): Promise<void> {
+        // Respuestas que llegan tarde de una búsqueda anterior se descartan.
+        const id = ++this.ultimaBusqueda;
+        this.buscando.set(true);
+        const seguro = async <T>(p: Promise<T>, vacio: T) => {
+            try {
+                return await p;
+            } catch {
+                return vacio;
+            }
+        };
+        const euros = (n: number) => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
+        const fecha = (f: string) => new Date(f).toLocaleDateString('es-ES');
+
+        const [gastos, ingresos, conceptos, proveedores, personas, cuentas, categorias] = await Promise.all([
+            seguro(firstValueFrom(this.gastoService.getGastos(1, POR_GRUPO, texto, 'fecha', 'desc')).then((p) => p.items ?? []), []),
+            seguro(firstValueFrom(this.ingresoService.getIngresos(1, POR_GRUPO, texto, 'fecha', 'desc')).then((p) => p.items ?? []), []),
+            seguro(firstValueFrom(this.conceptoService.search(texto, POR_GRUPO)).then((r) => r.value ?? []), []),
+            seguro(firstValueFrom(this.proveedorService.search(texto, POR_GRUPO)).then((r) => r.value ?? []), []),
+            seguro(firstValueFrom(this.personaService.search(texto, POR_GRUPO)).then((r) => r.value ?? []), []),
+            seguro(firstValueFrom(this.cuentaService.search(texto, POR_GRUPO)).then((r) => r.value ?? []), []),
+            seguro(firstValueFrom(this.categoriaService.search(texto, POR_GRUPO)).then((r) => r.value ?? []), [])
+        ]);
+        if (id !== this.ultimaBusqueda) return;
+
+        this.resultados.set([
+            ...gastos.map((g) => ({ grupo: 'Gastos', icono: 'pi pi-arrow-down', titulo: `${g.conceptoNombre} · ${euros(g.importe)}`, detalle: `${fecha(g.fecha)} · ${g.categoriaNombre ?? ''} · ${g.cuentaNombre ?? ''}`, ruta: ['/gastos'], query: { editar: g.id } })),
+            ...ingresos.map((i) => ({ grupo: 'Ingresos', icono: 'pi pi-arrow-up', titulo: `${i.conceptoNombre} · ${euros(i.importe)}`, detalle: `${fecha(i.fecha)} · ${i.categoriaNombre ?? ''} · ${i.cuentaNombre ?? ''}`, ruta: ['/ingresos'], query: { editar: i.id } })),
+            ...conceptos.map((c) => ({ grupo: 'Conceptos', icono: 'pi pi-list', titulo: c.nombre, detalle: '', ruta: ['/conceptos'] })),
+            ...categorias.map((c) => ({ grupo: 'Categorías', icono: 'pi pi-tag', titulo: c.nombre, detalle: '', ruta: ['/categorias'] })),
+            ...proveedores.map((p) => ({ grupo: 'Proveedores', icono: 'pi pi-building', titulo: p.nombre, detalle: '', ruta: ['/proveedores'] })),
+            ...personas.map((p) => ({ grupo: 'Personas', icono: 'pi pi-users', titulo: p.nombre, detalle: '', ruta: ['/personas'] })),
+            ...cuentas.map((c) => ({ grupo: 'Cuentas', icono: 'pi pi-credit-card', titulo: c.nombre, detalle: '', ruta: ['/cuentas'] }))
+        ]);
+        this.buscando.set(false);
+    }
+}

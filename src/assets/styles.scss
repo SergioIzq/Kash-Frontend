@@ -48,3 +48,29 @@
         font-size: 0.8rem;
     }
 }
+html:root {
+    --p-transition-duration: var(--kash-motion-fast);
+}
+
+.kash-mobile-dataview .surface-card,
+.kash-motion-card {
+    transition: box-shadow var(--kash-motion-standard) var(--kash-motion-easing);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .kash-mobile-dataview .surface-card:hover,
+    .kash-motion-card:hover {
+        box-shadow: 0 4px 12px rgb(15 23 42 / 6%);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}

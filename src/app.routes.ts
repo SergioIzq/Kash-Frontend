@@ -110,6 +110,22 @@ export const appRoutes: Routes = [
                         loadChildren: () => import('./app/features/reportes/reportes.routes')
                     },
                     {
+                        path: 'presupuestos',
+                        loadComponent: () => import('./app/features/presupuestos/pages/presupuestos.page').then((m) => m.PresupuestosPage)
+                    },
+                    {
+                        path: 'objetivos',
+                        loadComponent: () => import('./app/features/objetivos/pages/objetivos.page').then((m) => m.ObjetivosPage)
+                    },
+                    {
+                        path: 'compartidos',
+                        loadComponent: () => import('./app/features/compartidos/pages/compartidos.page').then((m) => m.CompartidosPage)
+                    },
+                    {
+                        path: 'etiquetas',
+                        loadComponent: () => import('./app/features/etiquetas/pages/etiquetas.page').then((m) => m.EtiquetasPage)
+                    },
+                    {
                         path: 'ayuda',
                         loadComponent: () => import('./app/shared/pages/ayuda.page').then((m) => m.AyudaPage)
                     },

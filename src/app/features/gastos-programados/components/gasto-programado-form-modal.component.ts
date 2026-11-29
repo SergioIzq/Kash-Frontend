@@ -404,20 +404,22 @@ export class GastoProgramadoFormModalComponent {
             this.selectedCuenta = data.cuentaId && data.cuentaNombre ? { id: data.cuentaId, nombre: data.cuentaNombre } : null;
             this.selectedFormaPago = data.formaPagoId && data.formaPagoNombre ? { id: data.formaPagoId, nombre: data.formaPagoNombre } : null;
         } else {
+            // Alta: puede venir precargada (p. ej. desde una sugerencia de gasto recurrente).
             this.isEditMode.set(false);
             this.formData = {
-                importe: undefined,
+                importe: data?.importe,
                 activo: true,
-                frecuencia: 'MENSUAL',
-                fechaEjecucion: new Date(),
-                descripcion: ''
+                frecuencia: data?.frecuencia ?? 'MENSUAL',
+                fechaEjecucion: data?.fechaEjecucion ? new Date(data.fechaEjecucion) : new Date(),
+                descripcion: data?.descripcion ?? ''
             };
-            this.selectedConcepto = null;
-            this.selectedCategoria = null;
-            this.selectedProveedor = null;
-            this.selectedPersona = null;
-            this.selectedCuenta = null;
-            this.selectedFormaPago = null;
+            const item = (id?: string, nombre?: string) => (id && nombre ? { id, nombre } : null);
+            this.selectedConcepto = item(data?.conceptoId, data?.conceptoNombre);
+            this.selectedCategoria = item(data?.categoriaId, data?.categoriaNombre);
+            this.selectedProveedor = item(data?.proveedorId, data?.proveedorNombre);
+            this.selectedPersona = item(data?.personaId, data?.personaNombre);
+            this.selectedCuenta = item(data?.cuentaId, data?.cuentaNombre);
+            this.selectedFormaPago = item(data?.formaPagoId, data?.formaPagoNombre);
         }
         this.submitted.set(false);
     }

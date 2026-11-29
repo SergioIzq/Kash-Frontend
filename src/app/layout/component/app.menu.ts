@@ -51,6 +51,11 @@ export class AppMenu {
                         routerLink: ['/traspasos']
                     },
                     {
+                        label: 'Gastos compartidos',
+                        icon: 'pi pi-fw pi-users',
+                        routerLink: ['/compartidos']
+                    },
+                    {
                         label: 'Importar extracto',
                         icon: 'pi pi-fw pi-upload',
                         routerLink: ['/movimientos']
@@ -139,6 +144,21 @@ export class AppMenu {
                 label: 'Informes',
                 icon: 'pi pi-fw pi-file-pdf',
                 items: [
+                    {
+                        label: 'Presupuestos del mes',
+                        icon: 'pi pi-fw pi-chart-bar',
+                        routerLink: ['/presupuestos']
+                    },
+                    {
+                        label: 'Objetivos de ahorro',
+                        icon: 'pi pi-fw pi-flag',
+                        routerLink: ['/objetivos']
+                    },
+                    {
+                        label: 'Etiquetas',
+                        icon: 'pi pi-fw pi-hashtag',
+                        routerLink: ['/etiquetas']
+                    },
                     {
                         label: 'Presupuesto',
                         icon: 'pi pi-fw pi-file-pdf',

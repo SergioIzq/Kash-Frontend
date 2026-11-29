@@ -15,6 +15,8 @@ import localeEs from '@angular/common/locales/es';
 
 registerLocaleData(localeEs);
 
+const overlayMotion = { safe: true, duration: { enter: 160, leave: 120 } };
+
 export const appConfig: ApplicationConfig = {
     providers: [
         provideRouter(
@@ -37,7 +39,12 @@ export const appConfig: ApplicationConfig = {
                 options: { 
                     darkModeSelector: '.app-dark'
                 } 
-            } 
+            },
+            pt: {
+                dialog: { motion: overlayMotion },
+                confirmDialog: { root: { motion: overlayMotion } },
+                drawer: { motion: overlayMotion }
+            }
         }),
         MessageService,
         ConfirmationService,

@@ -1,5 +1,7 @@
 import { Component, inject, ChangeDetectionStrategy, signal, computed, effect, ViewChild, OnDestroy, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { ActivatedRoute, Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Subject, firstValueFrom } from 'rxjs';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
@@ -19,12 +21,15 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { GastosStore } from '../stores/gastos.store';
 import { Gasto, GastoCreate } from '@/core/models';
 import { HttpErrorLike } from '@/core/models/error-response.model';
-import { GastoFormModalComponent } from '../components/gasto-form-modal.component';
+import { GastoFormModalComponent, GastoGuardado } from '../components/gasto-form-modal.component';
+import { ExtrasEditables, MovimientoExtra, MovimientoExtraService } from '@/core/services/api/movimiento-extra.service';
+import { DividirGastoComponent } from '../components/dividir-gasto.component';
 import { BasePageComponent, BasePageTemplateComponent, HelpGlossaryComponent, GlossaryConfig, ListLazyLoadEvent } from '@sergioizq/ngx-crud-ui';
 import { DataViewModule } from 'primeng/dataview';
 import { LayoutService } from '@/layout/service/layout.service';
 import { TransaccionesHabitualesChipsComponent, TransaccionHabitualSeleccionada, ExportarExcelDialogComponent, ExportarExcelFiltros } from '@/shared/components';
 import { GastoService } from '@/core/services/api/gasto.service';
+import { PlanificacionService } from '@/core/services/planificacion.service';
 import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
 import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fecha.util';
 import { guardarPreferencias, leerPreferencias, valoresUnicos } from '@/shared/utils/preferencias-listado.util';
@@ -52,6 +57,7 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
         SelectModule,
         InputNumberModule,
         GastoFormModalComponent,
+        DividirGastoComponent,
         BasePageTemplateComponent,
         HelpGlossaryComponent,
         TransaccionesHabitualesChipsComponent,
@@ -79,7 +85,7 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
         }
     `],
     template: `
-        <ngxc-base-page-template [loading]="gastosStore.loading() && gastosStore.gastos().length === 0" [skeletonType]="'table'">
+        <ngxc-base-page-template [loading]="vista() === 'historial' && gastosStore.loading() && gastosStore.gastos().length === 0" [skeletonType]="'table'">
             <div class="card surface-ground px-4 py-5 md:px-6 lg:px-8">
                 <div class="surface-card shadow-2 border-round p-6">
                     <app-transacciones-habituales-chips tipo="gasto" [refresco]="habitualesRefresco()" (seleccionar)="onHabitualSeleccionado($event)" />
@@ -192,7 +198,7 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
                                         <td>{{ gasto.proveedorNombre || '-' }}</td>
                                         <td style="padding: 1rem">
                                             <div class="flex flex-col">
-                                                <span class="font-semibold">{{ gasto.conceptoNombre }}</span>
+                                                <span class="font-semibold">{{ gasto.conceptoNombre }}</span>@if (extras().get(gasto.id); as x) {<span class="inline-flex flex-wrap gap-1 ml-2 align-middle">@for (e of etiquetasDe(gasto.id); track e) {<span class="text-xs surface-100 border-round px-1">#{{ e }}</span>}@if (x.adjuntoUrl) {<a [href]="x.adjuntoUrl" target="_blank" rel="noopener" class="text-primary" title="Ver ticket" (click)="$event.stopPropagation()"><i class="pi pi-paperclip text-xs"></i></a>}@if (x.importePersona && !x.liquidado) {<span class="text-xs text-orange-500"><i class="pi pi-users mr-1"></i>Te deben {{ x.importePersona | hideAmount:'currency' }}</span>}</span>}
                                                 @if (gasto.descripcion) {
                                                     <small class="text-500">{{ gasto.descripcion }}</small>
                                                 }
@@ -232,7 +238,7 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
                                         <div class="surface-card rounded-xl border border-surface-200 dark:border-surface-700 border-l-4 border-l-red-500 shadow-sm p-4">
                                             <div class="flex justify-between items-start gap-3 pb-3 border-b border-surface-200 dark:border-surface-700">
                                                 <div class="flex flex-col min-w-0">
-                                                    <span class="font-semibold text-base text-900 truncate">{{ gasto.conceptoNombre }}</span>
+                                                    <span class="font-semibold text-base text-900 truncate">{{ gasto.conceptoNombre }}</span>@if (extras().get(gasto.id); as x) {<span class="inline-flex flex-wrap gap-1 ml-2 align-middle">@for (e of etiquetasDe(gasto.id); track e) {<span class="text-xs surface-100 border-round px-1">#{{ e }}</span>}@if (x.adjuntoUrl) {<a [href]="x.adjuntoUrl" target="_blank" rel="noopener" class="text-primary" title="Ver ticket" (click)="$event.stopPropagation()"><i class="pi pi-paperclip text-xs"></i></a>}@if (x.importePersona && !x.liquidado) {<span class="text-xs text-orange-500"><i class="pi pi-users mr-1"></i>Te deben {{ x.importePersona | hideAmount:'currency' }}</span>}</span>}
                                                     <span class="text-xs text-500 flex items-center gap-1 mt-1">
                                                         <i class="pi pi-calendar" style="font-size: 0.75rem"></i>{{ gasto.fecha | date: 'dd/MM/yyyy' }}
                                                     </span>
@@ -361,7 +367,7 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
                                 <td>{{ gasto.proveedorNombre || '-' }}</td>
                                 <td style="padding: 1rem">
                                     <div class="flex flex-col">
-                                        <span class="font-semibold">{{ gasto.conceptoNombre }}</span>
+                                        <span class="font-semibold">{{ gasto.conceptoNombre }}</span>@if (extras().get(gasto.id); as x) {<span class="inline-flex flex-wrap gap-1 ml-2 align-middle">@for (e of etiquetasDe(gasto.id); track e) {<span class="text-xs surface-100 border-round px-1">#{{ e }}</span>}@if (x.adjuntoUrl) {<a [href]="x.adjuntoUrl" target="_blank" rel="noopener" class="text-primary" title="Ver ticket" (click)="$event.stopPropagation()"><i class="pi pi-paperclip text-xs"></i></a>}@if (x.importePersona && !x.liquidado) {<span class="text-xs text-orange-500"><i class="pi pi-users mr-1"></i>Te deben {{ x.importePersona | hideAmount:'currency' }}</span>}</span>}
                                         @if (gasto.descripcion) {
                                             <small class="text-500">{{ gasto.descripcion }}</small>
                                         }
@@ -447,7 +453,7 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
                                     <div class="surface-card rounded-xl border border-surface-200 dark:border-surface-700 border-l-4 border-l-red-500 shadow-sm p-4">
                                         <div class="flex justify-between items-start gap-3 pb-3 border-b border-surface-200 dark:border-surface-700">
                                             <div class="flex flex-col min-w-0">
-                                                <span class="font-semibold text-base text-900 truncate">{{ gasto.conceptoNombre }}</span>
+                                                <span class="font-semibold text-base text-900 truncate">{{ gasto.conceptoNombre }}</span>@if (extras().get(gasto.id); as x) {<span class="inline-flex flex-wrap gap-1 ml-2 align-middle">@for (e of etiquetasDe(gasto.id); track e) {<span class="text-xs surface-100 border-round px-1">#{{ e }}</span>}@if (x.adjuntoUrl) {<a [href]="x.adjuntoUrl" target="_blank" rel="noopener" class="text-primary" title="Ver ticket" (click)="$event.stopPropagation()"><i class="pi pi-paperclip text-xs"></i></a>}@if (x.importePersona && !x.liquidado) {<span class="text-xs text-orange-500"><i class="pi pi-users mr-1"></i>Te deben {{ x.importePersona | hideAmount:'currency' }}</span>}</span>}
                                                 <span class="text-xs text-500 flex items-center gap-1 mt-1">
                                                     <i class="pi pi-calendar" style="font-size: 0.75rem"></i>{{ gasto.fecha | date: 'dd/MM/yyyy' }}
                                                 </span>
@@ -497,7 +503,9 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
                     }
 
                     <!-- Nuevo componente de formulario modal con autocomplete -->
-                    <app-gasto-form-modal [visible]="gastoDialog()" [gasto]="currentGasto()" [guardando]="guardandoGasto()" (visibleChange)="gastoDialog.set($event)" (save)="onSaveGasto($event)" (saveAndNew)="onSaveGasto($event, true)" (cancel)="hideDialog()" />
+                    <app-gasto-form-modal [visible]="gastoDialog()" [gasto]="currentGasto()" [guardando]="guardandoGasto()" (visibleChange)="gastoDialog.set($event)" (save)="onSaveGasto($event)" (saveAndNew)="onSaveGasto($event, true)" (dividir)="abrirDividir()" (cancel)="hideDialog()" />
+
+                    <app-dividir-gasto [visible]="dividirVisible()" (visibleChange)="dividirVisible.set($event)" [gasto]="gastoADividir()" (dividido)="onDividido()" />
 
                     <app-exportar-excel-dialog tipo="gasto" [visible]="exportarDialogVisible()" (visibleChange)="exportarDialogVisible.set($event)" [searchTermActual]="searchTerm()" [exportando]="exportandoExcel()" (exportar)="onExportarExcel($event)" />
                 </div>
@@ -509,6 +517,24 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
     gastosStore = inject(GastosStore);
     protected readonly layout = inject(LayoutService);
     private readonly gastoService = inject(GastoService);
+    private readonly route = inject(ActivatedRoute);
+    private readonly router = inject(Router);
+    private readonly planificacion = inject(PlanificacionService);
+    private readonly movimientoExtraService = inject(MovimientoExtraService);
+
+    /** Etiquetas, ticket y parte compartida por id de gasto, para mostrarlos en las filas. */
+    extras = signal<Map<string, MovimientoExtra>>(new Map());
+
+    cargarExtras() {
+        this.movimientoExtraService
+            .porMovimiento('gasto')
+            .then((mapa) => this.extras.set(mapa))
+            .catch(() => this.extras.set(new Map()));
+    }
+
+    etiquetasDe(id: string): string[] {
+        return (this.extras().get(id)?.etiquetas ?? '').split(',').filter(Boolean);
+    }
 
     protected override loadingSignal = this.gastosStore.loading;
     protected override skeletonType = 'table' as const;
@@ -638,6 +664,14 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
             }
         });
 
+        // ?editar=<id> (p. ej. desde el buscador global): abre ese gasto para editarlo.
+        this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+            const id = params.get('editar');
+            if (id) this.abrirParaEditar(id);
+        });
+
+        this.cargarExtras();
+
         // Cargar el último periodo usado (o "Hoy") de la tabla de movimientos
         this.cargarMovimientosPeriodo();
     }
@@ -662,8 +696,13 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
     /**
      * Refrescar la tabla manualmente
      */
+    // Recarga lo que se está viendo: el historial completo solo se pide si está abierto.
     refreshTable() {
-        this.reloadGastos();
+        if (this.vista() === 'periodo') {
+            this.cargarMovimientosPeriodo();
+        } else {
+            this.reloadGastos();
+        }
         this.showInfo('Datos actualizados', 'Actualización');
     }
 
@@ -784,15 +823,19 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
 
     // El panel solo se cierra cuando el servidor confirma: si falla, el usuario no pierde lo escrito
     // (el interceptor HTTP ya muestra el error).
-    async onSaveGasto(gasto: Partial<Gasto>, yNuevo = false) {
+    async onSaveGasto(guardado: GastoGuardado, yNuevo = false) {
+        // Los datos opcionales no forman parte del gasto en la API: se guardan aparte tras él.
+        const { extras, habiaExtras, ...gasto } = guardado;
         this.guardandoGasto.set(true);
         try {
             if (gasto.id) {
                 await this.gastosStore.updateGasto({ id: gasto.id, gasto });
+                await this.guardarExtras(gasto.id, extras, habiaExtras);
                 this.showSuccess('Gasto actualizado correctamente');
                 this.hideDialog();
             } else {
-                await this.crearGasto(gasto);
+                const nuevoId = await this.crearGasto(gasto);
+                await this.guardarExtras(nuevoId, extras, false);
                 this.showSuccess('Gasto creado correctamente');
                 this.habitualesRefresco.update((v) => v + 1);
                 if (yNuevo) {
@@ -810,6 +853,7 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
             }
             // Si cambió la fecha, el gasto puede entrar o salir del periodo filtrado: solo el servidor lo sabe.
             this.cargarMovimientosPeriodo();
+            this.planificacion.invalidar();
         } catch {
             // El interceptor HTTP ya muestra el error; el panel sigue abierto para reintentar.
         } finally {
@@ -817,7 +861,18 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
         }
     }
 
-    private crearGasto(gasto: Partial<Gasto>): Promise<unknown> {
+    /** Si fallan los extras el gasto ya está guardado: se avisa sin deshacer nada. */
+    private async guardarExtras(gastoId: string, extras: ExtrasEditables | undefined, habiaExtras: boolean | undefined) {
+        if (!extras) return;
+        try {
+            await this.movimientoExtraService.guardar('gasto', gastoId, extras, !!habiaExtras);
+            this.cargarExtras();
+        } catch {
+            this.showWarning('El gasto se guardó, pero no las etiquetas, el ticket o la parte compartida.');
+        }
+    }
+
+    private crearGasto(gasto: Partial<Gasto>): Promise<string> {
         const gastoCreate: GastoCreate = {
                 conceptoId: gasto.conceptoId!,
                 conceptoNombre: gasto.conceptoNombre!,
@@ -846,6 +901,30 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
         };
 
         return this.gastosStore.createGasto(gastoCreate, displayData);
+    }
+
+    private async abrirParaEditar(id: string) {
+        try {
+            this.editGasto(await firstValueFrom(this.gastoService.getById(id)));
+        } catch {
+            // El interceptor HTTP ya avisa si no existe.
+        }
+        this.router.navigate([], { queryParams: { editar: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    }
+
+    dividirVisible = signal(false);
+    gastoADividir = signal<Gasto | null>(null);
+
+    abrirDividir() {
+        this.gastoADividir.set(this.currentGasto() as Gasto);
+        this.hideDialog();
+        this.dividirVisible.set(true);
+    }
+
+    onDividido() {
+        this.showSuccess('Gasto dividido correctamente');
+        this.cargarMovimientosPeriodo();
+        this.planificacion.invalidar();
     }
 
     editGasto(gasto: Gasto) {

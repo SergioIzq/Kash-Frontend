@@ -1,5 +1,7 @@
 import { Component, inject, ChangeDetectionStrategy, signal, computed, effect, ViewChild, OnDestroy, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { ActivatedRoute, Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Subject, firstValueFrom } from 'rxjs';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
@@ -79,7 +81,7 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
         }
     `],
     template: `
-        <ngxc-base-page-template [loading]="ingresosStore.loading() && ingresosStore.ingresos().length === 0" [skeletonType]="'table'">
+        <ngxc-base-page-template [loading]="vista() === 'historial' && ingresosStore.loading() && ingresosStore.ingresos().length === 0" [skeletonType]="'table'">
             <div class="card surface-ground px-4 py-5 md:px-6 lg:px-8">
                 <div class="surface-card shadow-2 border-round p-6">
                     <app-transacciones-habituales-chips tipo="ingreso" [refresco]="habitualesRefresco()" (seleccionar)="onHabitualSeleccionado($event)" />
@@ -512,6 +514,8 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
     ingresosStore = inject(IngresosStore);
     protected readonly layout = inject(LayoutService);
     private readonly ingresoService = inject(IngresoService);
+    private readonly route = inject(ActivatedRoute);
+    private readonly router = inject(Router);
 
     protected override loadingSignal = this.ingresosStore.loading;
     protected override skeletonType = 'table' as const;
@@ -641,6 +645,12 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
             }
         });
 
+        // ?editar=<id> (p. ej. desde el buscador global): abre ese ingreso para editarlo.
+        this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+            const id = params.get('editar');
+            if (id) this.abrirParaEditar(id);
+        });
+
         // Cargar el último periodo usado (o "Hoy") de la tabla de movimientos
         this.cargarMovimientosPeriodo();
     }
@@ -665,8 +675,13 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
     /**
      * Refrescar la tabla manualmente
      */
+    // Recarga lo que se está viendo: el historial completo solo se pide si está abierto.
     refreshTable() {
-        this.reloadIngresos();
+        if (this.vista() === 'periodo') {
+            this.cargarMovimientosPeriodo();
+        } else {
+            this.reloadIngresos();
+        }
         this.showInfo('Datos actualizados', 'Actualización');
     }
 
@@ -849,6 +864,15 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
         };
 
         return this.ingresosStore.createIngreso(ingresoCreate, displayData);
+    }
+
+    private async abrirParaEditar(id: string) {
+        try {
+            this.editIngreso(await firstValueFrom(this.ingresoService.getById(id)));
+        } catch {
+            // El interceptor HTTP ya avisa si no existe.
+        }
+        this.router.navigate([], { queryParams: { editar: null }, queryParamsHandling: 'merge', replaceUrl: true });
     }
 
     editIngreso(ingreso: Ingreso) {

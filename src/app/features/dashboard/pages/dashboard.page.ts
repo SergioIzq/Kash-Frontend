@@ -9,14 +9,15 @@ import { IngresosChartComponent } from '../components/ingresos-chart/ingresos-ch
 import { ResumenFinancieroComponent } from '../components/resumen-financiero/resumen-financiero.component';
 import { BasePageComponent, BasePageTemplateComponent } from '@sergioizq/ngx-crud-ui';
 import { HideAmountPipe } from '../../../shared/pipes/hide-amount.pipe';
+import { PlanificacionMesComponent } from '../components/planificacion-mes/planificacion-mes.component';
 
 @Component({
     selector: 'app-dashboard-page',
     standalone: true,
-    imports: [CommonModule, RouterModule, ButtonModule, GastosChartComponent, IngresosChartComponent, ResumenFinancieroComponent, BasePageTemplateComponent, HideAmountPipe],
+    imports: [CommonModule, RouterModule, ButtonModule, GastosChartComponent, IngresosChartComponent, ResumenFinancieroComponent, BasePageTemplateComponent, HideAmountPipe, PlanificacionMesComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
-        <ngxc-base-page-template [loading]="dashboardStore.loading()" [skeletonType]="'card'">
+        <ngxc-base-page-template [loading]="dashboardStore.loading() && !dashboardStore.hasData()" [skeletonType]="'card'">
             @if (dashboardStore.resumen()) {
                 <div class="card flex items-center justify-between flex-wrap gap-3 mb-5 h-full">
                     <div>
@@ -46,6 +47,8 @@ import { HideAmountPipe } from '../../../shared/pipes/hide-amount.pipe';
                         </div>
                     </div>
                 }
+
+                <app-planificacion-mes />
 
                 @if (dashboardStore.presupuestoAnual() && dashboardStore.presupuestoAnual().length > 0) {
                     <div class="mb-4">
