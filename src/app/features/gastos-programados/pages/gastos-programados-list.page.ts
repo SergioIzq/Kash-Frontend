@@ -4,7 +4,6 @@ import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { ToastModule } from 'primeng/toast';
-import { MessageService, ConfirmationService } from 'primeng/api';
 import { Table, TableModule } from 'primeng/table';
 import { ToolbarModule } from 'primeng/toolbar';
 import { InputIconModule } from 'primeng/inputicon';
@@ -24,7 +23,6 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
     selector: 'app-gastos-programados-list-page',
     standalone: true,
     imports: [CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, TagModule, DataViewModule, BasePageTemplateComponent, GastoProgramadoFormModalComponent, HelpGlossaryComponent, HideAmountPipe],
-    providers: [MessageService, ConfirmationService],
     changeDetection: ChangeDetectionStrategy.OnPush,
     styles: [`
         /* Toolbar responsive en móvil */
@@ -338,26 +336,30 @@ export class GastosProgramadosListPage extends BasePageComponent {
         this.currentGasto = null;
     }
 
-    saveGasto(gasto: Partial<GastoProgramado>) {
-        if (gasto.id) {
-            // Actualizar
-            this.gastosStore.update(gasto.id, gasto);
-            this.showSuccess('Gasto programado actualizado correctamente');
-        } else {
-            // Crear
-            this.gastosStore.createGasto(gasto);
-            this.showSuccess('Gasto programado creado correctamente');
+    // El formulario solo se cierra cuando el servidor confirma (el interceptor HTTP ya muestra el error).
+    async saveGasto(gasto: Partial<GastoProgramado>) {
+        try {
+            if (gasto.id) {
+                await this.gastosStore.update(gasto.id, gasto);
+                this.showSuccess('Gasto programado actualizado correctamente');
+            } else {
+                await this.gastosStore.createGasto(gasto);
+                this.showSuccess('Gasto programado creado correctamente');
+            }
+            this.hideDialog();
+        } catch {
+            // El formulario sigue abierto para reintentar.
         }
-        this.hideDialog();
     }
 
     deleteGasto(gasto: GastoProgramado) {
         this.confirmAction(
             `¿Estás seguro de eliminar este gasto programado?`,
-            () => {
-                this.gastosStore.deleteGasto(gasto.id);
-                this.showSuccess('Gasto programado eliminado correctamente');
-            },
+            () =>
+                this.gastosStore.deleteGasto(gasto.id).then(
+                    () => this.showSuccess('Gasto programado eliminado correctamente'),
+                    () => undefined // el interceptor HTTP ya muestra el error
+                ),
             {
                 header: 'Confirmar eliminación',
                 acceptLabel: 'Sí, eliminar',

@@ -1,4 +1,4 @@
-import { Component, inject, ChangeDetectionStrategy, signal, computed, effect, ViewChild, OnDestroy } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy, signal, computed, effect, ViewChild, OnDestroy, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subject, firstValueFrom } from 'rxjs';
@@ -13,6 +13,9 @@ import { InputIconModule } from 'primeng/inputicon';
 import { IconFieldModule } from 'primeng/iconfield';
 import { SkeletonModule } from 'primeng/skeleton';
 import { DatePickerModule } from 'primeng/datepicker';
+import { SelectButtonModule } from 'primeng/selectbutton';
+import { SelectModule } from 'primeng/select';
+import { InputNumberModule } from 'primeng/inputnumber';
 import { GastosStore } from '../stores/gastos.store';
 import { Gasto, GastoCreate } from '@/core/models';
 import { HttpErrorLike } from '@/core/models/error-response.model';
@@ -24,6 +27,9 @@ import { TransaccionesHabitualesChipsComponent, TransaccionHabitualSeleccionada,
 import { GastoService } from '@/core/services/api/gasto.service';
 import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
 import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fecha.util';
+import { guardarPreferencias, leerPreferencias, valoresUnicos } from '@/shared/utils/preferencias-listado.util';
+
+const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
 
 @Component({
     selector: 'app-gastos-list-page',
@@ -42,6 +48,9 @@ import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fe
         SkeletonModule,
         DataViewModule,
         DatePickerModule,
+        SelectButtonModule,
+        SelectModule,
+        InputNumberModule,
         GastoFormModalComponent,
         BasePageTemplateComponent,
         HelpGlossaryComponent,
@@ -87,6 +96,11 @@ import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fe
                         </ng-template>
                     </p-toolbar>
 
+                    <div class="mb-4">
+                        <p-selectbutton [options]="vistas" optionLabel="label" optionValue="value" [ngModel]="vista()" (ngModelChange)="vista.set($event)" [allowEmpty]="false" />
+                    </div>
+
+                    @if (vista() === 'periodo') {
                     <div class="mb-6">
                         <div class="flex flex-col md:flex-row md:items-center gap-3 mb-3">
                             <h5 class="m-0 font-semibold text-lg">Movimientos</h5>
@@ -108,10 +122,20 @@ import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fe
                             </div>
                         </div>
 
+                        <div class="flex flex-wrap items-center gap-2 mb-3">
+                            <p-select [options]="categoriasPeriodo()" [ngModel]="filtroCategoria()" (ngModelChange)="filtroCategoria.set($event)" [showClear]="true" placeholder="Categoría" styleClass="w-full md:w-48" appendTo="body" />
+                            <p-select [options]="cuentasPeriodo()" [ngModel]="filtroCuenta()" (ngModelChange)="filtroCuenta.set($event)" [showClear]="true" placeholder="Cuenta" styleClass="w-full md:w-48" appendTo="body" />
+                            <p-inputnumber [ngModel]="importeMin()" (ngModelChange)="importeMin.set($event)" mode="currency" currency="EUR" locale="es-ES" placeholder="Importe mín." inputStyleClass="w-full md:w-32" />
+                            <p-inputnumber [ngModel]="importeMax()" (ngModelChange)="importeMax.set($event)" mode="currency" currency="EUR" locale="es-ES" placeholder="Importe máx." inputStyleClass="w-full md:w-32" />
+                            @if (hayFiltros()) {
+                                <p-button label="Limpiar filtros" icon="pi pi-filter-slash" [text]="true" size="small" (onClick)="limpiarFiltros()" />
+                            }
+                        </div>
+
                         @if (!layout.isMobileView()) {
                         <div class="overflow-x-auto">
                             <p-table
-                                [value]="gastosStore.movimientosPeriodo()"
+                                [value]="movimientosFiltrados()"
                                 [paginator]="true"
                                 [rows]="10"
                                 [loading]="gastosStore.loadingMovimientosPeriodo()"
@@ -179,7 +203,8 @@ import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fe
                                             <span class="font-bold text-red-500">- {{ gasto.importe | hideAmount:'currency' }}</span>
                                         </td>
                                         <td>
-                                            <p-button icon="pi pi-pencil" class="mr-2" [rounded]="true" [outlined]="true" (click)="editGasto(gasto)" />
+                                            <p-button icon="pi pi-pencil" class="mr-2" [rounded]="true" [outlined]="true" (click)="editGasto(gasto)" pTooltip="Editar" />
+                                            <p-button icon="pi pi-copy" class="mr-2" severity="secondary" [rounded]="true" [outlined]="true" (click)="duplicarGasto(gasto)" pTooltip="Duplicar con fecha de hoy" />
                                             <p-button icon="pi pi-trash" severity="danger" [rounded]="true" [outlined]="true" (click)="deleteGasto(gasto)" />
                                         </td>
                                     </tr>
@@ -198,7 +223,7 @@ import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fe
                             </p-table>
                         </div>
                         } @else {
-                        <p-dataView styleClass="kash-mobile-dataview" [value]="gastosStore.movimientosPeriodo()" [rows]="10" [paginator]="true" [loading]="gastosStore.loadingMovimientosPeriodo()" [showCurrentPageReport]="true" currentPageReportTemplate="{first}-{last} de {totalRecords}">
+                        <p-dataView styleClass="kash-mobile-dataview" [value]="movimientosFiltrados()" [rows]="10" [paginator]="true" [loading]="gastosStore.loadingMovimientosPeriodo()" [showCurrentPageReport]="true" currentPageReportTemplate="{first}-{last} de {totalRecords}">
                             <ng-template #list let-movimientos>
                                 <div class="flex flex-col gap-4 pt-4">
                                     @for (gasto of movimientos; track gasto.id) {
@@ -234,6 +259,7 @@ import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fe
 
                                             <div class="flex justify-end gap-2 pt-3 border-t border-surface-200 dark:border-surface-700">
                                                 <p-button icon="pi pi-pencil" label="Editar" severity="secondary" [outlined]="true" size="small" (click)="editGasto(gasto)" />
+                                                <p-button icon="pi pi-copy" label="Duplicar" severity="secondary" [outlined]="true" size="small" (click)="duplicarGasto(gasto)" />
                                                 <p-button icon="pi pi-trash" label="Eliminar" severity="danger" [outlined]="true" size="small" (click)="deleteGasto(gasto)" />
                                             </div>
                                         </div>
@@ -251,10 +277,11 @@ import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fe
                         }
 
                         <div class="flex justify-end mt-3 pt-3 border-t surface-border">
-                            <span class="text-600 mr-2">Total del periodo:</span>
-                            <span class="font-bold text-red-500">- {{ gastosStore.sumaImporteMovimientosPeriodo() | hideAmount:'currency' }}</span>
+                            <span class="text-600 mr-2">{{ hayFiltros() ? 'Total filtrado:' : 'Total del periodo:' }}</span>
+                            <span class="font-bold text-red-500">- {{ sumaPeriodoFiltrada() | hideAmount:'currency' }}</span>
                         </div>
                     </div>
+                    } @else {
 
                     @if (!layout.isMobileView()) {
                     <p-table
@@ -343,7 +370,8 @@ import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fe
                                     <span class="font-bold text-red-500">- {{ gasto.importe | hideAmount:'currency' }}</span>
                                 </td>
                                 <td>
-                                    <p-button icon="pi pi-pencil" class="mr-2" [rounded]="true" [outlined]="true" (click)="editGasto(gasto)" />
+                                    <p-button icon="pi pi-pencil" class="mr-2" [rounded]="true" [outlined]="true" (click)="editGasto(gasto)" pTooltip="Editar" />
+                                            <p-button icon="pi pi-copy" class="mr-2" severity="secondary" [rounded]="true" [outlined]="true" (click)="duplicarGasto(gasto)" pTooltip="Duplicar con fecha de hoy" />
                                     <p-button icon="pi pi-trash" severity="danger" [rounded]="true" [outlined]="true" (click)="deleteGasto(gasto)" />
                                 </td>
                             </tr>
@@ -444,6 +472,7 @@ import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fe
 
                                         <div class="flex justify-end gap-2 pt-3 border-t border-surface-200 dark:border-surface-700">
                                             <p-button icon="pi pi-pencil" label="Editar" severity="secondary" [outlined]="true" size="small" (click)="editGasto(gasto)" />
+                                                <p-button icon="pi pi-copy" label="Duplicar" severity="secondary" [outlined]="true" size="small" (click)="duplicarGasto(gasto)" />
                                             <p-button icon="pi pi-trash" label="Eliminar" severity="danger" [outlined]="true" size="small" (click)="deleteGasto(gasto)" />
                                         </div>
                                     </div>
@@ -461,9 +490,10 @@ import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fe
                         </ng-template>
                     </p-dataView>
                     }
+                    }
 
                     <!-- Nuevo componente de formulario modal con autocomplete -->
-                    <app-gasto-form-modal [visible]="gastoDialog()" [gasto]="currentGasto()" (visibleChange)="gastoDialog.set($event)" (save)="onSaveGasto($event)" (cancel)="hideDialog()" />
+                    <app-gasto-form-modal [visible]="gastoDialog()" [gasto]="currentGasto()" [guardando]="guardandoGasto()" (visibleChange)="gastoDialog.set($event)" (save)="onSaveGasto($event)" (saveAndNew)="onSaveGasto($event, true)" (cancel)="hideDialog()" />
 
                     <app-exportar-excel-dialog tipo="gasto" [visible]="exportarDialogVisible()" (visibleChange)="exportarDialogVisible.set($event)" [searchTermActual]="searchTerm()" [exportando]="exportandoExcel()" (exportar)="onExportarExcel($event)" />
                 </div>
@@ -512,6 +542,7 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
     @ViewChild('dt') dt!: Table;
 
     gastoDialog = signal<boolean>(false);
+    guardandoGasto = signal(false);
     selectedGastos = signal<Gasto[]>([]);
     currentGasto = signal<Partial<Gasto>>({});
     /** Se incrementa tras crear un gasto para forzar la recarga de "gastos habituales". */
@@ -527,8 +558,46 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
     sortOrder = signal<string>('desc');
 
     /** Filtro activo de la tabla "Movimientos" (independiente de la tabla de gestión). */
-    filtroPeriodoActivo = signal<FiltroPeriodoRapido | 'rango'>('hoy');
-    rangoPersonalizado = signal<Date[] | null>(null);
+    private readonly preferencias = leerPreferencias(CLAVE_PREFERENCIAS);
+
+    filtroPeriodoActivo = signal<FiltroPeriodoRapido | 'rango'>(this.preferencias.filtroPeriodo ?? 'hoy');
+    rangoPersonalizado = signal<Date[] | null>(this.preferencias.rango ? this.preferencias.rango.map((f) => new Date(f)) : null);
+
+    readonly vistas = [
+        { label: 'Por periodo', value: 'periodo' },
+        { label: 'Historial completo', value: 'historial' }
+    ];
+    vista = signal<'periodo' | 'historial'>(this.preferencias.vista ?? 'periodo');
+
+    // Filtros sobre los movimientos del periodo (ya cargados enteros): se aplican en el navegador.
+    filtroCategoria = signal<string | null>(this.preferencias.categoria ?? null);
+    filtroCuenta = signal<string | null>(this.preferencias.cuenta ?? null);
+    importeMin = signal<number | null>(this.preferencias.importeMin ?? null);
+    importeMax = signal<number | null>(this.preferencias.importeMax ?? null);
+
+    categoriasPeriodo = computed(() => valoresUnicos(this.gastosStore.movimientosPeriodo().map((m) => m.categoriaNombre)));
+    cuentasPeriodo = computed(() => valoresUnicos(this.gastosStore.movimientosPeriodo().map((m) => m.cuentaNombre)));
+    hayFiltros = computed(() => !!this.filtroCategoria() || !!this.filtroCuenta() || this.importeMin() != null || this.importeMax() != null);
+
+    movimientosFiltrados = computed(() => {
+        const categoria = this.filtroCategoria();
+        const cuenta = this.filtroCuenta();
+        const min = this.importeMin();
+        const max = this.importeMax();
+        return this.gastosStore
+            .movimientosPeriodo()
+            .filter((m) => (!categoria || m.categoriaNombre === categoria) && (!cuenta || m.cuentaNombre === cuenta) && (min == null || m.importe >= min) && (max == null || m.importe <= max));
+    });
+
+    // Sin filtros se usa el sumatorio del servidor (exacto aunque el periodo tenga muchos movimientos).
+    sumaPeriodoFiltrada = computed(() => (this.hayFiltros() ? this.movimientosFiltrados().reduce((total, m) => total + m.importe, 0) : this.gastosStore.sumaImporteMovimientosPeriodo()));
+
+    limpiarFiltros() {
+        this.filtroCategoria.set(null);
+        this.filtroCuenta.set(null);
+        this.importeMin.set(null);
+        this.importeMax.set(null);
+    }
 
     // Computed signal para totalRecords
     totalRecords = computed(() => this.gastosStore.totalRecords());
@@ -545,6 +614,19 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
             this.reloadGastos();
         });
 
+        effect(() => {
+            const rango = this.rangoPersonalizado();
+            guardarPreferencias(CLAVE_PREFERENCIAS, {
+                vista: this.vista(),
+                filtroPeriodo: this.filtroPeriodoActivo(),
+                rango: rango?.[0] && rango[1] ? [rango[0].toISOString(), rango[1].toISOString()] : null,
+                categoria: this.filtroCategoria(),
+                cuenta: this.filtroCuenta(),
+                importeMin: this.importeMin(),
+                importeMax: this.importeMax()
+            });
+        });
+
         // Effect para detectar sincronización automática
         effect(() => {
             const lastUpdate = this.gastosStore.lastUpdated();
@@ -552,7 +634,7 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
             }
         });
 
-        // Cargar el filtro por defecto ("Hoy") de la tabla de movimientos rápidos
+        // Cargar el último periodo usado (o "Hoy") de la tabla de movimientos
         this.cargarMovimientosPeriodo();
     }
 
@@ -678,23 +760,61 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
         this.currentGasto.set({});
     }
 
-    async onSaveGasto(gasto: Partial<Gasto>) {
-        if (gasto.id) {
-            // Actualizar gasto existente
-            try {
+    /** Duplicar: abre el alta con los datos de un gasto existente y la fecha de hoy. */
+    duplicarGasto(gasto: Gasto) {
+        const { id, ...resto } = gasto;
+        this.currentGasto.set({ ...resto, fecha: undefined });
+        this.gastoDialog.set(true);
+    }
+
+    // "N" abre un gasto nuevo, salvo que se esté escribiendo o haya un panel abierto.
+    @HostListener('document:keydown', ['$event'])
+    onAtajoNuevo(event: KeyboardEvent) {
+        const destino = event.target as HTMLElement;
+        const escribiendo = destino?.closest('input, textarea, select, [contenteditable="true"]');
+        if (event.key.toLowerCase() === 'n' && !event.ctrlKey && !event.metaKey && !event.altKey && !escribiendo && !this.gastoDialog()) {
+            event.preventDefault();
+            this.openNew();
+        }
+    }
+
+    // El panel solo se cierra cuando el servidor confirma: si falla, el usuario no pierde lo escrito
+    // (el interceptor HTTP ya muestra el error).
+    async onSaveGasto(gasto: Partial<Gasto>, yNuevo = false) {
+        this.guardandoGasto.set(true);
+        try {
+            if (gasto.id) {
                 await this.gastosStore.updateGasto({ id: gasto.id, gasto });
                 this.showSuccess('Gasto actualizado correctamente');
-                this.gastoDialog.set(false);
-                this.currentGasto.set({});
-                // No reloadGastos() - optimistic update already syncs UI
-                // Sí recargamos "Movimientos rápidos": si cambió la fecha, el gasto puede
-                // entrar o salir del periodo filtrado, y solo el servidor sabe la verdad.
-                this.cargarMovimientosPeriodo();
-            } catch (error) {
-                this.showError((error as HttpErrorLike).userMessage || 'Error al actualizar el gasto');
+                this.hideDialog();
+            } else {
+                await this.crearGasto(gasto);
+                this.showSuccess('Gasto creado correctamente');
+                this.habitualesRefresco.update((v) => v + 1);
+                if (yNuevo) {
+                    // Formulario listo para el siguiente, conservando lo que suele repetirse.
+                    this.currentGasto.set({
+                        fecha: gasto.fecha,
+                        cuentaId: gasto.cuentaId,
+                        cuentaNombre: gasto.cuentaNombre,
+                        formaPagoId: gasto.formaPagoId,
+                        formaPagoNombre: gasto.formaPagoNombre
+                    });
+                } else {
+                    this.hideDialog();
+                }
             }
-        } else {
-            var gastoCreate: GastoCreate = {
+            // Si cambió la fecha, el gasto puede entrar o salir del periodo filtrado: solo el servidor lo sabe.
+            this.cargarMovimientosPeriodo();
+        } catch {
+            // El interceptor HTTP ya muestra el error; el panel sigue abierto para reintentar.
+        } finally {
+            this.guardandoGasto.set(false);
+        }
+    }
+
+    private crearGasto(gasto: Partial<Gasto>): Promise<unknown> {
+        const gastoCreate: GastoCreate = {
                 conceptoId: gasto.conceptoId!,
                 conceptoNombre: gasto.conceptoNombre!,
                 categoriaId: gasto.categoriaId!,
@@ -712,24 +832,16 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
                 cuentaNombre: gasto.cuentaNombre!,
             };
 
-            const displayData: Partial<Gasto> = {
-                conceptoNombre: gasto.conceptoNombre,
-                categoriaNombre: gasto.categoriaNombre,
-                cuentaNombre: gasto.cuentaNombre,
-                formaPagoNombre: gasto.formaPagoNombre,
-                proveedorNombre: gasto.proveedorNombre,
-                personaNombre: gasto.personaNombre
-            };
+        const displayData: Partial<Gasto> = {
+            conceptoNombre: gasto.conceptoNombre,
+            categoriaNombre: gasto.categoriaNombre,
+            cuentaNombre: gasto.cuentaNombre,
+            formaPagoNombre: gasto.formaPagoNombre,
+            proveedorNombre: gasto.proveedorNombre,
+            personaNombre: gasto.personaNombre
+        };
 
-            this.gastosStore.createGasto(gastoCreate, displayData).then(() => {
-                this.showSuccess('Gasto creado correctamente');
-                this.habitualesRefresco.update((v) => v + 1);
-                this.cargarMovimientosPeriodo();
-            });
-            
-            this.gastoDialog.set(false);
-            this.currentGasto.set({});
-        }
+        return this.gastosStore.createGasto(gastoCreate, displayData);
     }
 
     editGasto(gasto: Gasto) {
@@ -740,14 +852,15 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
     deleteGasto(gasto: Gasto) {
         this.confirmAction(
             `¿Estás seguro de eliminar el gasto "${gasto.conceptoNombre}"?`,
-            () => {
-                this.gastosStore.deleteGasto(gasto.id);
-            },
+            () =>
+                this.gastosStore.deleteGasto(gasto.id).then(
+                    () => this.showSuccess('Gasto eliminado correctamente'),
+                    () => undefined // el interceptor HTTP ya muestra el error
+                ),
             {
                 header: 'Confirmar eliminación',
                 acceptLabel: 'Sí, eliminar',
-                rejectLabel: 'Cancelar',
-                successMessage: 'Gasto eliminado correctamente'
+                rejectLabel: 'Cancelar'
             }
         );
     }
@@ -756,16 +869,16 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
         this.confirmAction(
             '¿Estás seguro de eliminar los gastos seleccionados?',
             async () => {
-                try {
-                    const deletePromises = this.selectedGastos().map((gasto) => this.gastosStore.deleteGasto(gasto.id));
+                const seleccionados = this.selectedGastos();
+                const resultados = await Promise.allSettled(seleccionados.map((gasto) => this.gastosStore.deleteGasto(gasto.id)));
+                const fallidos = seleccionados.filter((_, i) => resultados[i].status === 'rejected');
 
-                    await Promise.all(deletePromises);
+                if (fallidos.length === 0) {
                     this.showSuccess('Gastos eliminados correctamente');
-                    this.selectedGastos.set([]);
-                    // No reloadGastos() - optimistic updates already sync UI
-                } catch (error) {
-                    this.showError((error as HttpErrorLike).userMessage || 'Error al eliminar algunos gastos');
+                } else {
+                    this.showError(`No se pudieron eliminar ${fallidos.length} de ${seleccionados.length} gastos`);
                 }
+                this.selectedGastos.set(fallidos);
             },
             {
                 header: 'Confirmar',

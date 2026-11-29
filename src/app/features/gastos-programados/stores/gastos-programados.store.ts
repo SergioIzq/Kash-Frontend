@@ -3,7 +3,7 @@ import { patchState, signalStore, withComputed, withMethods, withState } from '@
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
 import { firstValueFrom, pipe, switchMap, tap } from 'rxjs';
 import { tapResponse } from '@ngrx/operators';
-import { GastoProgramadoService } from '@/core/services/api/gasto-programado.service';
+import { GastoProgramadoService, GastoProgramadoCreate } from '@/core/services/api/gasto-programado.service';
 import { GastoProgramado } from '@/core/models/gasto-programado.model';
 import { HttpErrorLike } from '@/core/models/error-response.model';
 
@@ -66,62 +66,57 @@ export const GastosProgramadosStore = signalStore(
             )
         ),
 
-        createGasto: rxMethod<any>(
-            pipe(
-                switchMap((gasto) => {
-                    const tempId = `temp_${Date.now()}`;
-                    const tempGasto: GastoProgramado = {
-                        id: tempId,
-                        conceptoId: gasto.conceptoId,
-                        conceptoNombre: '',
-                        categoriaId: gasto.categoriaId,
-                        categoriaNombre: '',
-                        proveedorId: gasto.proveedorId,
-                        proveedorNombre: '',
-                        personaId: gasto.personaId,
-                        personaNombre: '',
-                        cuentaId: gasto.cuentaId,
-                        cuentaNombre: '',
-                        formaPagoId: gasto.formaPagoId,
-                        formaPagoNombre: '',
-                        importe: gasto.importe,
-                        descripcion: gasto.descripcion,
-                        fechaEjecucion: gasto.fechaEjecucion,
-                        frecuencia: gasto.frecuencia,
-                        activo: gasto.activo ?? true,
-                        usuarioId: ''
-                    };
+        // Promise (no rxMethod) para que la página cierre el formulario solo cuando el servidor confirma.
+        async createGasto(gasto: Partial<GastoProgramado>): Promise<string> {
+            const tempId = `temp_${Date.now()}`;
+            // Fila provisional hasta que el servidor devuelva el id real.
+            const tempGasto = {
+                id: tempId,
+                conceptoId: gasto.conceptoId,
+                conceptoNombre: gasto.conceptoNombre ?? '',
+                categoriaId: gasto.categoriaId,
+                categoriaNombre: gasto.categoriaNombre ?? '',
+                proveedorId: gasto.proveedorId,
+                proveedorNombre: gasto.proveedorNombre ?? '',
+                personaId: gasto.personaId,
+                personaNombre: gasto.personaNombre ?? '',
+                cuentaId: gasto.cuentaId,
+                cuentaNombre: gasto.cuentaNombre ?? '',
+                formaPagoId: gasto.formaPagoId,
+                formaPagoNombre: gasto.formaPagoNombre ?? '',
+                importe: gasto.importe,
+                descripcion: gasto.descripcion,
+                fechaEjecucion: gasto.fechaEjecucion,
+                frecuencia: gasto.frecuencia,
+                activo: gasto.activo ?? true,
+                usuarioId: ''
+            } as GastoProgramado;
 
-                    patchState(store, {
-                        gastosProgramados: [tempGasto, ...store.gastosProgramados()],
-                        totalRecords: store.totalRecords() + 1,
-                        loading: true
-                    });
+            patchState(store, (state) => ({
+                gastosProgramados: [tempGasto, ...state.gastosProgramados],
+                totalRecords: state.totalRecords + 1,
+                loading: true
+            }));
 
-                    return service.create(gasto).pipe(
-                        tapResponse({
-                            next: (id: string) => {
-                                patchState(store, {
-                                    gastosProgramados: store.gastosProgramados().map(g =>
-                                        g.id === tempId ? { ...tempGasto, id } : g
-                                    ),
-                                    loading: false,
-                                    error: null
-                                });
-                            },
-                            error: (error: HttpErrorLike) => {
-                                patchState(store, {
-                                    gastosProgramados: store.gastosProgramados().filter(g => g.id !== tempId),
-                                    totalRecords: store.totalRecords() - 1,
-                                    loading: false,
-                                    error: error.message || 'Error al crear gasto programado'
-                                });
-                            }
-                        })
-                    );
-                })
-            )
-        ),
+            try {
+                // fechaEjecucion llega como texto local (YYYY-MM-DDTHH:mm:ss), no como Date: es lo que espera el backend.
+                const id = await firstValueFrom(service.create(gasto as unknown as GastoProgramadoCreate));
+                patchState(store, (state) => ({
+                    gastosProgramados: state.gastosProgramados.map((x) => (x.id === tempId ? { ...tempGasto, id } : x)),
+                    loading: false,
+                    error: null
+                }));
+                return id;
+            } catch (error) {
+                patchState(store, (state) => ({
+                    gastosProgramados: state.gastosProgramados.filter((x) => x.id !== tempId),
+                    totalRecords: state.totalRecords - 1,
+                    loading: false,
+                    error: (error as HttpErrorLike).userMessage || 'Error al crear gasto programado'
+                }));
+                throw error;
+            }
+        },
 
         async update(id: string, gasto: Partial<GastoProgramado>): Promise<string> {
             const gastoAnterior = store.gastosProgramados().find(g => g.id === id);
@@ -154,40 +149,26 @@ export const GastosProgramadosStore = signalStore(
             }
         },
 
-        deleteGasto: rxMethod<string>(
-            pipe(
-                switchMap((id) => {
-                    const gastoEliminado = store.gastosProgramados().find(g => g.id === id);
-                    const totalAnterior = store.totalRecords();
+        async deleteGasto(id: string): Promise<void> {
+            const gastoEliminado = store.gastosProgramados().find((g) => g.id === id);
 
-                    patchState(store, {
-                        gastosProgramados: store.gastosProgramados().filter(g => g.id !== id),
-                        totalRecords: store.totalRecords() - 1
-                    });
+            patchState(store, (state) => ({
+                gastosProgramados: state.gastosProgramados.filter((g) => g.id !== id),
+                totalRecords: state.totalRecords - 1
+            }));
 
-                    return service.delete(id).pipe(
-                        tapResponse({
-                            next: () => {
-                                patchState(store, { error: null });
-                            },
-                            error: (error: HttpErrorLike) => {
-                                if (gastoEliminado) {
-                                    patchState(store, {
-                                        gastosProgramados: [...store.gastosProgramados(), gastoEliminado],
-                                        totalRecords: totalAnterior,
-                                        error: error.message || 'Error al eliminar gasto programado'
-                                    });
-                                } else {
-                                    patchState(store, {
-                                        error: error.message || 'Error al eliminar gasto programado'
-                                    });
-                                }
-                            }
-                        })
-                    );
-                })
-            )
-        ),
+            try {
+                await firstValueFrom(service.delete(id));
+                patchState(store, { error: null });
+            } catch (error) {
+                patchState(store, (state) => ({
+                    gastosProgramados: gastoEliminado ? [...state.gastosProgramados, gastoEliminado] : state.gastosProgramados,
+                    totalRecords: state.totalRecords + 1,
+                    error: (error as HttpErrorLike).userMessage || 'Error al eliminar gasto programado'
+                }));
+                throw error;
+            }
+        },
 
         selectGasto(gasto: GastoProgramado | null) {
             patchState(store, { selectedGasto: gasto });

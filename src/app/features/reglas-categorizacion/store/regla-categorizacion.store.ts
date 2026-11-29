@@ -98,36 +98,26 @@ export const ReglaCategorizacionStore = signalStore(
             }
         },
 
-        deleteRegla: rxMethod<string>(
-            pipe(
-                switchMap((id) => {
-                    const eliminada = store.reglas().find((r) => r.id === id);
-                    const totalAnterior = store.totalRecords();
+        async deleteRegla(id: string): Promise<void> {
+            const eliminada = store.reglas().find((r) => r.id === id);
 
-                    patchState(store, (state) => ({
-                        reglas: state.reglas.filter((r) => r.id !== id),
-                        totalRecords: state.totalRecords - 1
-                    }));
+            patchState(store, (state) => ({
+                reglas: state.reglas.filter((r) => r.id !== id),
+                totalRecords: state.totalRecords - 1
+            }));
 
-                    return reglaService.delete(id).pipe(
-                        tapResponse({
-                            next: () => patchState(store, { lastUpdated: Date.now() }),
-                            error: (err: HttpErrorLike) => {
-                                if (eliminada) {
-                                    patchState(store, (state) => ({
-                                        reglas: [...state.reglas, eliminada].sort((a, b) => a.prioridad - b.prioridad),
-                                        totalRecords: totalAnterior,
-                                        error: err.userMessage || 'Error al eliminar la regla'
-                                    }));
-                                } else {
-                                    patchState(store, { error: err.userMessage || 'Error al eliminar la regla' });
-                                }
-                            }
-                        })
-                    );
-                })
-            )
-        ),
+            try {
+                await firstValueFrom(reglaService.delete(id));
+                patchState(store, { lastUpdated: Date.now() });
+            } catch (err) {
+                patchState(store, (state) => ({
+                    reglas: eliminada ? [...state.reglas, eliminada].sort((a, b) => a.prioridad - b.prioridad) : state.reglas,
+                    totalRecords: state.totalRecords + 1,
+                    error: (err as HttpErrorLike).userMessage || 'Error al eliminar la regla'
+                }));
+                throw err;
+            }
+        },
 
         clearError(): void {
             patchState(store, { error: null });

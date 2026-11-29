@@ -5,7 +5,7 @@ import { pipe, switchMap, tap, debounceTime, firstValueFrom } from 'rxjs';
 import { tapResponse } from '@ngrx/operators';
 import { GastoService } from '@/core/services/api/gasto.service';
 import { Gasto, GastoCreate } from '@/core/models';
-import { ErrorResponse, HttpErrorLike } from '@/core/models/error-response.model';
+import { HttpErrorLike } from '@/core/models/error-response.model';
 import { ConceptoStore } from '@/features/conceptos/store/concepto.store';
 import { CategoriaStore } from '@/features/categorias/store/categoria.store';
 import { ProveedorStore } from '@/features/proveedores/store/proveedor.store';
@@ -339,43 +339,42 @@ export const GastosStore = signalStore(
             },
 
             // Eliminar gasto con actualización optimista
-            deleteGasto: rxMethod<string>(
-                pipe(
-                    tap((id) => {
-                        patchState(store, (state) => {
-                            const gastoBorrado = state.movimientosPeriodo.find((g) => g.id === id);
-                            return {
-                                gastos: state.gastos.filter((g) => g.id !== id),
-                                // Un gasto borrado deja de pertenecer a cualquier periodo: se quita
-                                // también de la tabla de "Movimientos rápidos" sin esperar a un refetch.
-                                movimientosPeriodo: state.movimientosPeriodo.filter((g) => g.id !== id),
-                                // Si el gasto borrado pertenecía al periodo filtrado, se descuenta su
-                                // importe del sumatorio mostrado de forma optimista, igual que la fila.
-                                sumaImporteMovimientosPeriodo: gastoBorrado ? state.sumaImporteMovimientosPeriodo - gastoBorrado.importe : state.sumaImporteMovimientosPeriodo,
-                                totalRecords: state.totalRecords - 1,
-                                searchCache: new Map() // Invalidar caché
-                            };
-                        });
-                    }),
-                    switchMap((id) =>
-                        gastoService.delete(id).pipe(
-                            tapResponse({
-                                next: () => {
-                                    patchState(store, {
-                                        lastUpdated: Date.now()
-                                    });
-                                },
-                                error: (err: ErrorResponse) => {
-                                    console.error('[STORE] Error al eliminar gasto:', err);
-                                    patchState(store, {
-                                        error: err.detail || 'Error al eliminar gasto'
-                                    });
-                                }
-                            })
-                        )
-                    )
-                )
-            ),
+            // Promise (no rxMethod) para que quien llama sepa si el servidor confirmó el borrado,
+            // y sin switchMap para que un borrado múltiple no cancele las peticiones anteriores.
+            async deleteGasto(id: string): Promise<void> {
+                const indiceGastos = store.gastos().findIndex((g) => g.id === id);
+                const gastoBorrado = store.gastos()[indiceGastos];
+                const indicePeriodo = store.movimientosPeriodo().findIndex((g) => g.id === id);
+                const gastoPeriodo = store.movimientosPeriodo()[indicePeriodo];
+
+                patchState(store, (state) => ({
+                    gastos: state.gastos.filter((g) => g.id !== id),
+                    // Un gasto borrado deja de pertenecer a cualquier periodo: se quita
+                    // también de la tabla de "Movimientos rápidos" sin esperar a un refetch.
+                    movimientosPeriodo: state.movimientosPeriodo.filter((g) => g.id !== id),
+                    // Si el gasto borrado pertenecía al periodo filtrado, se descuenta su
+                    // importe del sumatorio mostrado de forma optimista, igual que la fila.
+                    sumaImporteMovimientosPeriodo: gastoPeriodo ? state.sumaImporteMovimientosPeriodo - gastoPeriodo.importe : state.sumaImporteMovimientosPeriodo,
+                    totalRecords: state.totalRecords - 1,
+                    searchCache: new Map()
+                }));
+
+                try {
+                    await firstValueFrom(gastoService.delete(id));
+                    patchState(store, { lastUpdated: Date.now() });
+                } catch (error) {
+                    // Se reinsertan solo las filas de este gasto para no deshacer otros borrados en curso.
+                    const reinsertar = (lista: Gasto[], gasto: Gasto | undefined, indice: number) => (gasto ? [...lista.slice(0, indice), gasto, ...lista.slice(indice)] : lista);
+                    patchState(store, (state) => ({
+                        gastos: reinsertar(state.gastos, gastoBorrado, indiceGastos),
+                        movimientosPeriodo: reinsertar(state.movimientosPeriodo, gastoPeriodo, indicePeriodo),
+                        sumaImporteMovimientosPeriodo: gastoPeriodo ? state.sumaImporteMovimientosPeriodo + gastoPeriodo.importe : state.sumaImporteMovimientosPeriodo,
+                        totalRecords: state.totalRecords + 1,
+                        error: (error as HttpErrorLike).userMessage || 'Error al eliminar gasto'
+                    }));
+                    throw error;
+                }
+            },
 
             // Buscar gastos con debounce
             searchGastos: rxMethod<string>(

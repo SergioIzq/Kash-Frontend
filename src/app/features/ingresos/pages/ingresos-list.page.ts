@@ -1,4 +1,4 @@
-import { Component, inject, ChangeDetectionStrategy, signal, computed, effect, ViewChild, OnDestroy } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy, signal, computed, effect, ViewChild, OnDestroy, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subject, firstValueFrom } from 'rxjs';
@@ -13,6 +13,9 @@ import { InputIconModule } from 'primeng/inputicon';
 import { IconFieldModule } from 'primeng/iconfield';
 import { SkeletonModule } from 'primeng/skeleton';
 import { DatePickerModule } from 'primeng/datepicker';
+import { SelectButtonModule } from 'primeng/selectbutton';
+import { SelectModule } from 'primeng/select';
+import { InputNumberModule } from 'primeng/inputnumber';
 import { IngresosStore } from '../stores/ingresos.store';
 import { Ingreso, IngresoCreate } from '@/core/models';
 import { HttpErrorLike } from '@/core/models/error-response.model';
@@ -24,6 +27,9 @@ import { TransaccionesHabitualesChipsComponent, TransaccionHabitualSeleccionada,
 import { IngresoService } from '@/core/services/api/ingreso.service';
 import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
 import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fecha.util';
+import { guardarPreferencias, leerPreferencias, valoresUnicos } from '@/shared/utils/preferencias-listado.util';
+
+const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
 
 @Component({
     selector: 'app-ingresos-list-page',
@@ -42,6 +48,9 @@ import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fe
         SkeletonModule,
         DataViewModule,
         DatePickerModule,
+        SelectButtonModule,
+        SelectModule,
+        InputNumberModule,
         IngresoFormModalComponent,
         BasePageTemplateComponent,
         HelpGlossaryComponent,
@@ -87,6 +96,11 @@ import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fe
                         </ng-template>
                     </p-toolbar>
 
+                    <div class="mb-4">
+                        <p-selectbutton [options]="vistas" optionLabel="label" optionValue="value" [ngModel]="vista()" (ngModelChange)="vista.set($event)" [allowEmpty]="false" />
+                    </div>
+
+                    @if (vista() === 'periodo') {
                     <div class="mb-6">
                         <div class="flex flex-col md:flex-row md:items-center gap-3 mb-3">
                             <h5 class="m-0 font-semibold text-lg">Movimientos</h5>
@@ -108,10 +122,20 @@ import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fe
                             </div>
                         </div>
 
+                        <div class="flex flex-wrap items-center gap-2 mb-3">
+                            <p-select [options]="categoriasPeriodo()" [ngModel]="filtroCategoria()" (ngModelChange)="filtroCategoria.set($event)" [showClear]="true" placeholder="Categoría" styleClass="w-full md:w-48" appendTo="body" />
+                            <p-select [options]="cuentasPeriodo()" [ngModel]="filtroCuenta()" (ngModelChange)="filtroCuenta.set($event)" [showClear]="true" placeholder="Cuenta" styleClass="w-full md:w-48" appendTo="body" />
+                            <p-inputnumber [ngModel]="importeMin()" (ngModelChange)="importeMin.set($event)" mode="currency" currency="EUR" locale="es-ES" placeholder="Importe mín." inputStyleClass="w-full md:w-32" />
+                            <p-inputnumber [ngModel]="importeMax()" (ngModelChange)="importeMax.set($event)" mode="currency" currency="EUR" locale="es-ES" placeholder="Importe máx." inputStyleClass="w-full md:w-32" />
+                            @if (hayFiltros()) {
+                                <p-button label="Limpiar filtros" icon="pi pi-filter-slash" [text]="true" size="small" (onClick)="limpiarFiltros()" />
+                            }
+                        </div>
+
                         @if (!layout.isMobileView()) {
                         <div class="overflow-x-auto">
                             <p-table
-                                [value]="ingresosStore.movimientosPeriodo()"
+                                [value]="movimientosFiltrados()"
                                 [paginator]="true"
                                 [rows]="10"
                                 [loading]="ingresosStore.loadingMovimientosPeriodo()"
@@ -179,7 +203,8 @@ import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fe
                                             <span class="font-bold text-green-500">+ {{ ingreso.importe | hideAmount:'currency' }}</span>
                                         </td>
                                         <td>
-                                            <p-button icon="pi pi-pencil" class="mr-2" [rounded]="true" [outlined]="true" (click)="editIngreso(ingreso)" />
+                                            <p-button icon="pi pi-pencil" class="mr-2" [rounded]="true" [outlined]="true" (click)="editIngreso(ingreso)" pTooltip="Editar" />
+                                            <p-button icon="pi pi-copy" class="mr-2" severity="secondary" [rounded]="true" [outlined]="true" (click)="duplicarIngreso(ingreso)" pTooltip="Duplicar con fecha de hoy" />
                                             <p-button icon="pi pi-trash" severity="danger" [rounded]="true" [outlined]="true" (click)="deleteIngreso(ingreso)" />
                                         </td>
                                     </tr>
@@ -198,7 +223,7 @@ import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fe
                             </p-table>
                         </div>
                         } @else {
-                        <p-dataView styleClass="kash-mobile-dataview" [value]="ingresosStore.movimientosPeriodo()" [rows]="10" [paginator]="true" [loading]="ingresosStore.loadingMovimientosPeriodo()" [showCurrentPageReport]="true" currentPageReportTemplate="{first}-{last} de {totalRecords}">
+                        <p-dataView styleClass="kash-mobile-dataview" [value]="movimientosFiltrados()" [rows]="10" [paginator]="true" [loading]="ingresosStore.loadingMovimientosPeriodo()" [showCurrentPageReport]="true" currentPageReportTemplate="{first}-{last} de {totalRecords}">
                             <ng-template #list let-movimientos>
                                 <div class="flex flex-col gap-4 pt-4">
                                     @for (ingreso of movimientos; track ingreso.id) {
@@ -234,6 +259,7 @@ import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fe
 
                                             <div class="flex justify-end gap-2 pt-3 border-t border-surface-200 dark:border-surface-700">
                                                 <p-button icon="pi pi-pencil" label="Editar" severity="secondary" [outlined]="true" size="small" (click)="editIngreso(ingreso)" />
+                                                <p-button icon="pi pi-copy" label="Duplicar" severity="secondary" [outlined]="true" size="small" (click)="duplicarIngreso(ingreso)" />
                                                 <p-button icon="pi pi-trash" label="Eliminar" severity="danger" [outlined]="true" size="small" (click)="deleteIngreso(ingreso)" />
                                             </div>
                                         </div>
@@ -251,10 +277,11 @@ import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fe
                         }
 
                         <div class="flex justify-end mt-3 pt-3 border-t surface-border">
-                            <span class="text-600 mr-2">Total del periodo:</span>
-                            <span class="font-bold text-green-500">+ {{ ingresosStore.sumaImporteMovimientosPeriodo() | hideAmount:'currency' }}</span>
+                            <span class="text-600 mr-2">{{ hayFiltros() ? 'Total filtrado:' : 'Total del periodo:' }}</span>
+                            <span class="font-bold text-green-500">+ {{ sumaPeriodoFiltrada() | hideAmount:'currency' }}</span>
                         </div>
                     </div>
+                    } @else {
 
                     @if (!layout.isMobileView()) {
                     <p-table
@@ -343,7 +370,8 @@ import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fe
                                     <span class="font-bold text-green-500">+ {{ ingreso.importe | hideAmount:'currency' }}</span>
                                 </td>
                                 <td>
-                                    <p-button icon="pi pi-pencil" class="mr-2" [rounded]="true" [outlined]="true" (click)="editIngreso(ingreso)" />
+                                    <p-button icon="pi pi-pencil" class="mr-2" [rounded]="true" [outlined]="true" (click)="editIngreso(ingreso)" pTooltip="Editar" />
+                                            <p-button icon="pi pi-copy" class="mr-2" severity="secondary" [rounded]="true" [outlined]="true" (click)="duplicarIngreso(ingreso)" pTooltip="Duplicar con fecha de hoy" />
                                     <p-button icon="pi pi-trash" severity="danger" [rounded]="true" [outlined]="true" (click)="deleteIngreso(ingreso)" />
                                 </td>
                             </tr>
@@ -447,6 +475,7 @@ import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fe
                                         <!-- Acciones -->
                                         <div class="flex justify-end gap-2 pt-3 border-t border-surface-200 dark:border-surface-700">
                                             <p-button icon="pi pi-pencil" label="Editar" severity="secondary" [outlined]="true" size="small" (click)="editIngreso(ingreso)" />
+                                                <p-button icon="pi pi-copy" label="Duplicar" severity="secondary" [outlined]="true" size="small" (click)="duplicarIngreso(ingreso)" />
                                             <p-button icon="pi pi-trash" label="Eliminar" severity="danger" [outlined]="true" size="small" (click)="deleteIngreso(ingreso)" />
                                         </div>
                                     </div>
@@ -464,9 +493,10 @@ import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fe
                         </ng-template>
                     </p-dataView>
                     }
+                    }
 
                     <!-- Nuevo componente de formulario modal con autocomplete -->
-                    <app-ingreso-form-modal [visible]="ingresoDialog()" [ingreso]="currentIngreso()" (visibleChange)="ingresoDialog.set($event)" (save)="onSaveIngreso($event)" (cancel)="hideDialog()" />
+                    <app-ingreso-form-modal [visible]="ingresoDialog()" [ingreso]="currentIngreso()" [guardando]="guardandoIngreso()" (visibleChange)="ingresoDialog.set($event)" (save)="onSaveIngreso($event)" (saveAndNew)="onSaveIngreso($event, true)" (cancel)="hideDialog()" />
 
                     <app-exportar-excel-dialog tipo="ingreso" [visible]="exportarDialogVisible()" (visibleChange)="exportarDialogVisible.set($event)" [searchTermActual]="searchTerm()" [exportando]="exportandoExcel()" (exportar)="onExportarExcel($event)" />
                 </div>
@@ -515,6 +545,7 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
     @ViewChild('dt') dt!: Table;
 
     ingresoDialog = signal<boolean>(false);
+    guardandoIngreso = signal(false);
     selectedIngresos = signal<Ingreso[]>([]);
     currentIngreso = signal<Partial<Ingreso>>({});
     /** Se incrementa tras crear un ingreso para forzar la recarga de "ingresos habituales". */
@@ -530,8 +561,46 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
     sortOrder = signal<string>('desc');
 
     /** Filtro activo de la tabla "Movimientos" (independiente de la tabla de gestión). */
-    filtroPeriodoActivo = signal<FiltroPeriodoRapido | 'rango'>('hoy');
-    rangoPersonalizado = signal<Date[] | null>(null);
+    private readonly preferencias = leerPreferencias(CLAVE_PREFERENCIAS);
+
+    filtroPeriodoActivo = signal<FiltroPeriodoRapido | 'rango'>(this.preferencias.filtroPeriodo ?? 'hoy');
+    rangoPersonalizado = signal<Date[] | null>(this.preferencias.rango ? this.preferencias.rango.map((f) => new Date(f)) : null);
+
+    readonly vistas = [
+        { label: 'Por periodo', value: 'periodo' },
+        { label: 'Historial completo', value: 'historial' }
+    ];
+    vista = signal<'periodo' | 'historial'>(this.preferencias.vista ?? 'periodo');
+
+    // Filtros sobre los movimientos del periodo (ya cargados enteros): se aplican en el navegador.
+    filtroCategoria = signal<string | null>(this.preferencias.categoria ?? null);
+    filtroCuenta = signal<string | null>(this.preferencias.cuenta ?? null);
+    importeMin = signal<number | null>(this.preferencias.importeMin ?? null);
+    importeMax = signal<number | null>(this.preferencias.importeMax ?? null);
+
+    categoriasPeriodo = computed(() => valoresUnicos(this.ingresosStore.movimientosPeriodo().map((m) => m.categoriaNombre)));
+    cuentasPeriodo = computed(() => valoresUnicos(this.ingresosStore.movimientosPeriodo().map((m) => m.cuentaNombre)));
+    hayFiltros = computed(() => !!this.filtroCategoria() || !!this.filtroCuenta() || this.importeMin() != null || this.importeMax() != null);
+
+    movimientosFiltrados = computed(() => {
+        const categoria = this.filtroCategoria();
+        const cuenta = this.filtroCuenta();
+        const min = this.importeMin();
+        const max = this.importeMax();
+        return this.ingresosStore
+            .movimientosPeriodo()
+            .filter((m) => (!categoria || m.categoriaNombre === categoria) && (!cuenta || m.cuentaNombre === cuenta) && (min == null || m.importe >= min) && (max == null || m.importe <= max));
+    });
+
+    // Sin filtros se usa el sumatorio del servidor (exacto aunque el periodo tenga muchos movimientos).
+    sumaPeriodoFiltrada = computed(() => (this.hayFiltros() ? this.movimientosFiltrados().reduce((total, m) => total + m.importe, 0) : this.ingresosStore.sumaImporteMovimientosPeriodo()));
+
+    limpiarFiltros() {
+        this.filtroCategoria.set(null);
+        this.filtroCuenta.set(null);
+        this.importeMin.set(null);
+        this.importeMax.set(null);
+    }
 
     // Computed signal para totalRecords
     totalRecords = computed(() => this.ingresosStore.totalRecords());
@@ -548,6 +617,19 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
             this.reloadIngresos();
         });
 
+        effect(() => {
+            const rango = this.rangoPersonalizado();
+            guardarPreferencias(CLAVE_PREFERENCIAS, {
+                vista: this.vista(),
+                filtroPeriodo: this.filtroPeriodoActivo(),
+                rango: rango?.[0] && rango[1] ? [rango[0].toISOString(), rango[1].toISOString()] : null,
+                categoria: this.filtroCategoria(),
+                cuenta: this.filtroCuenta(),
+                importeMin: this.importeMin(),
+                importeMax: this.importeMax()
+            });
+        });
+
         // Effect para detectar sincronización automática
         effect(() => {
             const lastUpdate = this.ingresosStore.lastUpdated();
@@ -555,7 +637,7 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
             }
         });
 
-        // Cargar el filtro por defecto ("Hoy") de la tabla de movimientos rápidos
+        // Cargar el último periodo usado (o "Hoy") de la tabla de movimientos
         this.cargarMovimientosPeriodo();
     }
 
@@ -681,58 +763,88 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
         this.currentIngreso.set({});
     }
 
-    async onSaveIngreso(ingreso: Partial<Ingreso>) {
-        if (ingreso.id) {
-            // Actualizar ingreso existente
-            try {
+    /** Duplicar: abre el alta con los datos de un ingreso existente y la fecha de hoy. */
+    duplicarIngreso(ingreso: Ingreso) {
+        const { id, ...resto } = ingreso;
+        this.currentIngreso.set({ ...resto, fecha: undefined });
+        this.ingresoDialog.set(true);
+    }
+
+    // "N" abre un ingreso nuevo, salvo que se esté escribiendo o haya un panel abierto.
+    @HostListener('document:keydown', ['$event'])
+    onAtajoNuevo(event: KeyboardEvent) {
+        const destino = event.target as HTMLElement;
+        const escribiendo = destino?.closest('input, textarea, select, [contenteditable="true"]');
+        if (event.key.toLowerCase() === 'n' && !event.ctrlKey && !event.metaKey && !event.altKey && !escribiendo && !this.ingresoDialog()) {
+            event.preventDefault();
+            this.openNew();
+        }
+    }
+
+    // El panel solo se cierra cuando el servidor confirma: si falla, el usuario no pierde lo escrito
+    // (el interceptor HTTP ya muestra el error).
+    async onSaveIngreso(ingreso: Partial<Ingreso>, yNuevo = false) {
+        this.guardandoIngreso.set(true);
+        try {
+            if (ingreso.id) {
                 await this.ingresosStore.updateIngreso({ id: ingreso.id, ingreso });
                 this.showSuccess('Ingreso actualizado correctamente');
-                this.ingresoDialog.set(false);
-                this.currentIngreso.set({});
-                // No reloadIngresos() - optimistic update already syncs UI
-                // Sí recargamos "Movimientos rápidos": si cambió la fecha, el ingreso puede
-                // entrar o salir del periodo filtrado, y solo el servidor sabe la verdad.
-                this.cargarMovimientosPeriodo();
-            } catch (error) {
-                this.showError((error as HttpErrorLike).userMessage || 'Error al actualizar el ingreso');
-            }
-        } else {
-            var ingresoCreate: IngresoCreate = {
-                conceptoId: ingreso.conceptoId!,
-                conceptoNombre: ingreso.conceptoNombre!,
-                categoriaId: ingreso.categoriaId!,
-                categoriaNombre: ingreso.categoriaNombre!,
-                clienteId: ingreso.clienteId!,
-                clienteNombre: ingreso.clienteNombre!,
-                fecha: ingreso.fecha!,
-                importe: ingreso.importe!,
-                descripcion: ingreso.descripcion,
-                formaPagoId: ingreso.formaPagoId!,
-                formaPagoNombre: ingreso.formaPagoNombre!,
-                personaId: ingreso.personaId!,
-                personaNombre: ingreso.personaNombre!,
-                cuentaId: ingreso.cuentaId!,
-                cuentaNombre: ingreso.cuentaNombre!,
-            };
-
-            const displayData: Partial<Ingreso> = {
-                conceptoNombre: ingreso.conceptoNombre,
-                categoriaNombre: ingreso.categoriaNombre,
-                cuentaNombre: ingreso.cuentaNombre,
-                formaPagoNombre: ingreso.formaPagoNombre,
-                clienteNombre: ingreso.clienteNombre,
-                personaNombre: ingreso.personaNombre
-            };
-
-            this.ingresosStore.createIngreso(ingresoCreate, displayData).then(() => {
+                this.hideDialog();
+            } else {
+                await this.crearIngreso(ingreso);
                 this.showSuccess('Ingreso creado correctamente');
                 this.habitualesRefresco.update((v) => v + 1);
-                this.cargarMovimientosPeriodo();
-            });
-            
-            this.ingresoDialog.set(false);
-            this.currentIngreso.set({});
+                if (yNuevo) {
+                    // Formulario listo para el siguiente, conservando lo que suele repetirse.
+                    this.currentIngreso.set({
+                        fecha: ingreso.fecha,
+                        cuentaId: ingreso.cuentaId,
+                        cuentaNombre: ingreso.cuentaNombre,
+                        formaPagoId: ingreso.formaPagoId,
+                        formaPagoNombre: ingreso.formaPagoNombre
+                    });
+                } else {
+                    this.hideDialog();
+                }
+            }
+            // Si cambió la fecha, el ingreso puede entrar o salir del periodo filtrado: solo el servidor lo sabe.
+            this.cargarMovimientosPeriodo();
+        } catch {
+            // El interceptor HTTP ya muestra el error; el panel sigue abierto para reintentar.
+        } finally {
+            this.guardandoIngreso.set(false);
         }
+    }
+
+    private crearIngreso(ingreso: Partial<Ingreso>): Promise<unknown> {
+        const ingresoCreate: IngresoCreate = {
+            conceptoId: ingreso.conceptoId!,
+            conceptoNombre: ingreso.conceptoNombre!,
+            categoriaId: ingreso.categoriaId!,
+            categoriaNombre: ingreso.categoriaNombre!,
+            clienteId: ingreso.clienteId!,
+            clienteNombre: ingreso.clienteNombre!,
+            fecha: ingreso.fecha!,
+            importe: ingreso.importe!,
+            descripcion: ingreso.descripcion,
+            formaPagoId: ingreso.formaPagoId!,
+            formaPagoNombre: ingreso.formaPagoNombre!,
+            personaId: ingreso.personaId!,
+            personaNombre: ingreso.personaNombre!,
+            cuentaId: ingreso.cuentaId!,
+            cuentaNombre: ingreso.cuentaNombre!
+        };
+
+        const displayData: Partial<Ingreso> = {
+            conceptoNombre: ingreso.conceptoNombre,
+            categoriaNombre: ingreso.categoriaNombre,
+            cuentaNombre: ingreso.cuentaNombre,
+            formaPagoNombre: ingreso.formaPagoNombre,
+            clienteNombre: ingreso.clienteNombre,
+            personaNombre: ingreso.personaNombre
+        };
+
+        return this.ingresosStore.createIngreso(ingresoCreate, displayData);
     }
 
     editIngreso(ingreso: Ingreso) {
@@ -743,14 +855,15 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
     deleteIngreso(ingreso: Ingreso) {
         this.confirmAction(
             `¿Estás seguro de eliminar el ingreso "${ingreso.conceptoNombre}"?`,
-            () => {
-                this.ingresosStore.deleteIngreso(ingreso.id);
-            },
+            () =>
+                this.ingresosStore.deleteIngreso(ingreso.id).then(
+                    () => this.showSuccess('Ingreso eliminado correctamente'),
+                    () => undefined // el interceptor HTTP ya muestra el error
+                ),
             {
                 header: 'Confirmar eliminación',
                 acceptLabel: 'Sí, eliminar',
-                rejectLabel: 'Cancelar',
-                successMessage: 'Ingreso eliminado correctamente'
+                rejectLabel: 'Cancelar'
             }
         );
     }
@@ -759,16 +872,16 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
         this.confirmAction(
             '¿Estás seguro de eliminar los ingresos seleccionados?',
             async () => {
-                try {
-                    const deletePromises = this.selectedIngresos().map((ingreso) => this.ingresosStore.deleteIngreso(ingreso.id));
+                const seleccionados = this.selectedIngresos();
+                const resultados = await Promise.allSettled(seleccionados.map((ingreso) => this.ingresosStore.deleteIngreso(ingreso.id)));
+                const fallidos = seleccionados.filter((_, i) => resultados[i].status === 'rejected');
 
-                    await Promise.all(deletePromises);
+                if (fallidos.length === 0) {
                     this.showSuccess('Ingresos eliminados correctamente');
-                    this.selectedIngresos.set([]);
-                    // No reloadIngresos() - optimistic updates already sync UI
-                } catch (error) {
-                    this.showError((error as HttpErrorLike).userMessage || 'Error al eliminar algunos ingresos');
+                } else {
+                    this.showError(`No se pudieron eliminar ${fallidos.length} de ${seleccionados.length} ingresos`);
                 }
+                this.selectedIngresos.set(fallidos);
             },
             {
                 header: 'Confirmar',

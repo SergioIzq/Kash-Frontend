@@ -338,8 +338,11 @@ interface GastoFormData extends Omit<Partial<Gasto>, 'fecha'> {
 
             <ng-template pTemplate="footer">
                 <div class="flex justify-end gap-2 p-3 surface-border border-top-1">
-                    <p-button label="Cancelar" icon="pi pi-times" [text]="true" severity="secondary" (onClick)="onCancel()" />
-                    <p-button label="Guardar Gasto" icon="pi pi-check" (onClick)="onSave()" />
+                    <p-button label="Cancelar" icon="pi pi-times" [text]="true" severity="secondary" [disabled]="guardando()" (onClick)="onCancel()" />
+                    @if (!isEditMode()) {
+                        <p-button label="Guardar y nuevo" icon="pi pi-plus" [outlined]="true" [disabled]="guardando()" (onClick)="onSave(true)" pTooltip="Guarda y deja el formulario listo para otro, con la misma fecha y cuenta" tooltipPosition="top" />
+                    }
+                    <p-button label="Guardar Gasto" icon="pi pi-check" [loading]="guardando()" (onClick)="onSave()" pTooltip="Ctrl+Enter" tooltipPosition="top" />
                 </div>
             </ng-template>
         </p-drawer>
@@ -391,7 +394,10 @@ export class GastoFormModalComponent {
     // Inputs/Outputs
     visible = model<boolean>(false);
     gasto = input<Partial<Gasto> | null>(null);
+    /** La página lo pone a true mientras espera al servidor; el panel no se cierra hasta que confirma. */
+    guardando = input(false);
     save = output<Partial<Gasto>>();
+    saveAndNew = output<Partial<Gasto>>();
     cancel = output<void>();
 
     // Estado del formulario
@@ -445,6 +451,7 @@ export class GastoFormModalComponent {
     }
 
     isEditMode = signal(false);
+    private estadoInicial = '';
 
     private loadFormData() {
         const gastoData = this.gasto();
@@ -471,7 +478,8 @@ export class GastoFormModalComponent {
             // campos precargados (ej. al repetir un gasto habitual desde un chip): en ambos
             // casos se parte de esos valores en vez de asumir siempre un formulario en blanco.
             this.isEditMode.set(false);
-            const fechaActual = new Date();
+            // La fecha puede venir precargada (p. ej. "Guardar y nuevo" conserva la del anterior).
+            const fechaActual = gastoData?.fecha ? new Date(gastoData.fecha) : new Date();
             fechaActual.setHours(0, 0, 0, 0);
 
             this.formData = {
@@ -509,6 +517,7 @@ export class GastoFormModalComponent {
         this.sugeridoFormaPago.set(false);
         this.sugeridoProveedor.set(false);
         this.sugeridoPersona.set(false);
+        this.estadoInicial = this.snapshotFormulario();
     }
 
     onImporteChange(value: number | null): void {
@@ -1052,7 +1061,8 @@ export class GastoFormModalComponent {
         return `${year}-${month}-${day}`;
     }
 
-    onSave() {
+    onSave(yNuevo = false) {
+        if (this.guardando()) return;
         this.submitted.set(true);
 
         // 1. Validación previa: Si faltan datos, detenemos el proceso de inmediato.
@@ -1065,25 +1075,26 @@ export class GastoFormModalComponent {
             return;
         }
 
-        // 2. Si los datos están bien, pedimos confirmación
+        // Un alta nueva se puede borrar o editar después: no merece confirmación. Modificar un
+        // registro existente sí la mantiene, porque sobrescribe datos.
+        if (!this.isEditMode()) {
+            this.ejecutarGuardado(yNuevo);
+            return;
+        }
+
         this.#confirmationService.confirm({
-            message: '¿Está seguro de que desea registrar este gasto?',
+            message: '¿Está seguro de que desea guardar los cambios de este gasto?',
             header: 'Confirmar Guardado',
             icon: 'pi pi-save',
-
             acceptLabel: 'Sí, guardar',
             rejectLabel: 'Cancelar',
             acceptButtonStyleClass: 'p-button-success',
-
             rejectButtonStyleClass: 'p-button-text p-button-danger',
-
-            accept: () => {
-                this.ejecutarGuardado();
-            }
+            accept: () => this.ejecutarGuardado(false)
         });
     }
 
-    private ejecutarGuardado() {
+    private ejecutarGuardado(yNuevo: boolean) {
         const gastoToSave: Partial<Gasto> = {
             ...this.formData,
             conceptoId: this.selectedConcepto?.id || "00000000-0000-0000-0000-000000000000",
@@ -1105,8 +1116,21 @@ export class GastoFormModalComponent {
             fecha: this.formatearFecha(this.formData.fecha)
         };
 
-        this.save.emit(gastoToSave);
-        this.closeModal();
+        // No se cierra aquí: la página cierra (o reinicia para "y nuevo") cuando el servidor confirma,
+        // así un error no hace perder lo escrito.
+        if (yNuevo) {
+            this.saveAndNew.emit(gastoToSave);
+        } else {
+            this.save.emit(gastoToSave);
+        }
+    }
+
+    @HostListener('document:keydown', ['$event'])
+    onAtajoGuardar(event: KeyboardEvent) {
+        if (this.visible() && event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+            event.preventDefault();
+            this.onSave();
+        }
     }
 
     // El drawer de PrimeNG tiene [closeOnEscape]="false", pero su propio contenedor sigue
@@ -1181,30 +1205,26 @@ export class GastoFormModalComponent {
         }
     }
 
+    // Se compara con lo que había al abrir: en edición, o con campos precargados (habitual,
+    // "Guardar y nuevo"), los campos rellenos no significan que el usuario haya cambiado nada.
     private hasUnsavedChanges(): boolean {
-        return (
-            this.selectedCategoria != null ||
-            this.selectedConcepto != null ||
-            this.formData.importe != null ||
-            !!this.formData.descripcion ||
-            this.hasFechaSinGuardar() ||
-            this.formData.cuentaId != null ||
-            this.formData.formaPagoId != null ||
-            this.selectedProveedor != null ||
-            this.selectedPersona != null
-        );
+        return this.snapshotFormulario() !== this.estadoInicial;
     }
 
-    // loadFormData() prerellena `fecha` con la de hoy en modo alta: comparar solo `!= null`
-    // hacía que hasUnsavedChanges() fuera siempre `true` desde que se abría el formulario en
-    // blanco. Solo cuenta como cambio si el usuario ha elegido un día distinto de hoy.
-    private hasFechaSinGuardar(): boolean {
-        const fecha = this.formData.fecha;
-        if (!fecha) return false;
-        if (typeof fecha === 'string') return true;
-
-        const hoy = new Date();
-        return fecha.getFullYear() !== hoy.getFullYear() || fecha.getMonth() !== hoy.getMonth() || fecha.getDate() !== hoy.getDate();
+    private snapshotFormulario(): string {
+        // Los autocompletes guardan un string mientras el usuario escribe sin seleccionar.
+        const item = (v: CatalogItem | string | null) => (typeof v === 'string' ? v : v ? `${v.id}|${v.nombre}` : null);
+        return JSON.stringify([
+            item(this.selectedConcepto),
+            item(this.selectedCategoria),
+            item(this.selectedFormaPago),
+            item(this.selectedCuenta),
+            item(this.selectedProveedor),
+            item(this.selectedPersona),
+            this.formData.importe ?? null,
+            this.formData.descripcion ?? '',
+            this.formatearFecha(this.formData.fecha)
+        ]);
     }
 
     private closeModal() {

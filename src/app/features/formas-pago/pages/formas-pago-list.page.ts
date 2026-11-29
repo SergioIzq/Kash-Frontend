@@ -1,5 +1,4 @@
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
-import { MessageService, ConfirmationService } from 'primeng/api';
 import { FormaPagoStore } from '@/features/formas-pago/store/forma-pago.store';
 import { FormaPago } from '@/core/models/forma-pago.model';
 import { FormaPagoFormModalComponent } from '../components/forma-pago-form-modal.component';
@@ -9,7 +8,6 @@ import { BaseCrudListPage, CrudListViewComponent, CrudListConfig } from '@sergio
     selector: 'app-formas-pago-list-page',
     standalone: true,
     imports: [CrudListViewComponent, FormaPagoFormModalComponent],
-    providers: [MessageService, ConfirmationService],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <ngxc-crud-list-view

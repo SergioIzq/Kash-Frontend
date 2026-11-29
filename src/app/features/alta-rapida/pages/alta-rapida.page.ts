@@ -1,4 +1,4 @@
-import { Component, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, signal, ChangeDetectionStrategy, HostListener, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -110,7 +110,7 @@ type Tipo = 'gasto' | 'ingreso';
                 <i class="pi pi-bolt text-primary text-2xl"></i>
                 <span class="font-bold text-2xl">Alta rápida</span>
             </div>
-            <p class="text-500 mt-0 mb-4">Registra un gasto o ingreso cotidiano en dos pasos: concepto e importe. El resto se rellena a partir de tu último uso de ese concepto.</p>
+            <p class="text-500 mt-0 mb-4">Registra un gasto o ingreso cotidiano en dos pasos: importe y concepto. El resto se rellena a partir de tu último uso de ese concepto.</p>
 
             <div class="mb-4 tipo-selector">
                 <p-selectbutton [options]="tipoOptions" [ngModel]="tipo()" (ngModelChange)="onTipoChange($event)" optionLabel="label" optionValue="value" [allowEmpty]="false" />
@@ -119,6 +119,14 @@ type Tipo = 'gasto' | 'ingreso';
             <app-transacciones-habituales-chips [tipo]="tipo()" [refresco]="habitualesRefresco()" (seleccionar)="onHabitualSeleccionado($event)" />
 
             <div class="field mb-3">
+                <label class="font-semibold text-gray-700 block mb-2">Importe</label>
+                <app-money-input #importeInput [autoFocus]="true" [ngModel]="formData.importe" (ngModelChange)="onImporteChange($event)" [inputClass]="tipo() === 'gasto' ? 'text-right font-bold text-2xl text-red-500' : 'text-right font-bold text-2xl text-green-600'" placeholder="0,00 €" />
+                @if (submitted() && !formData.importe) {
+                    <small class="text-red-500 block mt-1">El importe es requerido.</small>
+                }
+            </div>
+
+            <div class="field mb-4">
                 <label class="font-semibold text-gray-700 block mb-2">Concepto</label>
                 <p-autoComplete
                     #conceptoAc
@@ -151,14 +159,6 @@ type Tipo = 'gasto' | 'ingreso';
                 }
                 @if (newConceptoMessage()) {
                     <small class="text-blue-600 block mt-1"><i class="pi pi-info-circle"></i> {{ newConceptoMessage() }}</small>
-                }
-            </div>
-
-            <div class="field mb-4">
-                <label class="font-semibold text-gray-700 block mb-2">Importe</label>
-                <app-money-input [ngModel]="formData.importe" (ngModelChange)="onImporteChange($event)" [inputClass]="tipo() === 'gasto' ? 'text-right font-bold text-2xl text-red-500' : 'text-right font-bold text-2xl text-green-600'" placeholder="0,00 €" />
-                @if (submitted() && !formData.importe) {
-                    <small class="text-red-500 block mt-1">El importe es requerido.</small>
                 }
             </div>
 
@@ -323,12 +323,16 @@ type Tipo = 'gasto' | 'ingreso';
 
             <div class="field mb-4">
                 <label class="font-semibold text-gray-700 block mb-2">Fecha</label>
-                <p-datePicker [(ngModel)]="fecha" dateFormat="dd/mm/yy" [showIcon]="true" appendTo="body" styleClass="w-full" class="w-full" />
+                <div class="flex gap-2 align-items-center">
+                    <p-datePicker [(ngModel)]="fecha" dateFormat="dd/mm/yy" [showIcon]="true" appendTo="body" styleClass="w-full" class="flex-1" />
+                    <p-button label="Hoy" size="small" [outlined]="!esFechaRelativa(0)" (onClick)="setFechaRelativa(0)" />
+                    <p-button label="Ayer" size="small" [outlined]="!esFechaRelativa(1)" (onClick)="setFechaRelativa(1)" />
+                </div>
             </div>
 
             <div class="acciones-footer">
                 <p-button label="Cancelar" icon="pi pi-times" [text]="true" severity="secondary" (onClick)="cancelar()" />
-                <p-button label="Guardar" icon="pi pi-check" [loading]="guardando()" (onClick)="guardar()" />
+                <p-button label="Guardar" icon="pi pi-check" [loading]="guardando()" (onClick)="guardar()" pTooltip="Ctrl+Enter" tooltipPosition="top" />
             </div>
         </div>
     `
@@ -370,6 +374,8 @@ export class AltaRapidaPage {
         { label: 'Ingreso', value: 'ingreso' as Tipo }
     ];
 
+    private readonly importeInput = viewChild<MoneyInputComponent>('importeInput');
+
     tipo = signal<Tipo>('gasto');
     submitted = signal(false);
     guardando = signal(false);
@@ -403,17 +409,40 @@ export class AltaRapidaPage {
     private skipNextTerceroBlur = false;
     private skipNextPersonaBlur = false;
 
-    resumenCompleto = computed(() => !!this.selectedCategoria && !!this.selectedCuenta && !!this.selectedFormaPago);
+    // Métodos y no computed(): los selected* son propiedades planas, un computed() nunca se recalcularía.
+    resumenCompleto(): boolean {
+        return !!this.selectedCategoria && !!this.selectedCuenta && !!this.selectedFormaPago;
+    }
 
-    resumenTexto = computed(() => {
+    resumenTexto(): string {
         const partes = [this.selectedCategoria?.nombre, this.selectedCuenta?.nombre, this.selectedFormaPago?.nombre, this.selectedTercero?.nombre, this.selectedPersona?.nombre].filter((p): p is string => !!p);
         return partes.length ? partes.join(' · ') : 'Completa categoría, cuenta y forma de pago para poder guardar.';
-    });
+    }
 
     private hoy(): Date {
         const fecha = new Date();
         fecha.setHours(0, 0, 0, 0);
         return fecha;
+    }
+
+    setFechaRelativa(diasAtras: number): void {
+        const fecha = this.hoy();
+        fecha.setDate(fecha.getDate() - diasAtras);
+        this.fecha = fecha;
+    }
+
+    esFechaRelativa(diasAtras: number): boolean {
+        const objetivo = this.hoy();
+        objetivo.setDate(objetivo.getDate() - diasAtras);
+        return this.fecha?.getTime() === objetivo.getTime();
+    }
+
+    @HostListener('keydown', ['$event'])
+    onKeydown(event: KeyboardEvent): void {
+        if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+            event.preventDefault();
+            this.guardar();
+        }
     }
 
     onTipoChange(tipo: Tipo): void {
@@ -424,9 +453,9 @@ export class AltaRapidaPage {
         this.terceroScroll.reset();
     }
 
+    // La fecha se conserva a propósito: al meter varios movimientos seguidos suelen ser del mismo día.
     private resetFormulario(): void {
         this.formData = {};
-        this.fecha = this.hoy();
         this.selectedConcepto = null;
         this.selectedCategoria = null;
         this.selectedCuenta = null;
@@ -822,8 +851,9 @@ export class AltaRapidaPage {
             this.messageService.add({ severity: 'success', summary: 'Guardado', detail: this.tipo() === 'gasto' ? 'Gasto registrado correctamente.' : 'Ingreso registrado correctamente.' });
             this.habitualesRefresco.update((v) => v + 1);
             this.resetFormulario();
-        } catch (error) {
-            this.messageService.add({ severity: 'error', summary: 'Error', detail: (error as any)?.userMessage || 'No se pudo guardar la transacción.' });
+            setTimeout(() => this.importeInput()?.focus());
+        } catch {
+            // El interceptor HTTP ya muestra el error; el formulario se conserva para reintentar.
         } finally {
             this.guardando.set(false);
         }

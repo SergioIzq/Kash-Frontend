@@ -116,7 +116,7 @@ export class CategoriaFormModalComponent {
         };
 
         this.save.emit(categoriaData);
-        this.closeModal();
+        // Lo cierra la página cuando el servidor confirma: si falla, no se pierde lo escrito.
     }
 
     onCancel() {

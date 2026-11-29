@@ -5,7 +5,7 @@ import { pipe, switchMap, tap, debounceTime, firstValueFrom } from 'rxjs';
 import { tapResponse } from '@ngrx/operators';
 import { IngresoService } from '@/core/services/api/ingreso.service';
 import { Ingreso, IngresoCreate } from '@/core/models';
-import { ErrorResponse, HttpErrorLike } from '@/core/models/error-response.model';
+import { HttpErrorLike } from '@/core/models/error-response.model';
 import { ConceptoStore } from '@/features/conceptos/store/concepto.store';
 import { CategoriaStore } from '@/features/categorias/store/categoria.store';
 import { ClienteStore } from '@/features/clientes/store/cliente.store';
@@ -339,43 +339,42 @@ export const IngresosStore = signalStore(
             },
 
             // Eliminar ingreso con actualización optimista
-            deleteIngreso: rxMethod<string>(
-                pipe(
-                    tap((id) => {
-                        patchState(store, (state) => {
-                            const ingresoBorrado = state.movimientosPeriodo.find((i) => i.id === id);
-                            return {
-                                ingresos: state.ingresos.filter((i) => i.id !== id),
-                                // Un ingreso borrado deja de pertenecer a cualquier periodo: se quita
-                                // también de la tabla de "Movimientos rápidos" sin esperar a un refetch.
-                                movimientosPeriodo: state.movimientosPeriodo.filter((i) => i.id !== id),
-                                // Si el ingreso borrado pertenecía al periodo filtrado, se descuenta su
-                                // importe del sumatorio mostrado de forma optimista, igual que la fila.
-                                sumaImporteMovimientosPeriodo: ingresoBorrado ? state.sumaImporteMovimientosPeriodo - ingresoBorrado.importe : state.sumaImporteMovimientosPeriodo,
-                                totalRecords: state.totalRecords - 1,
-                                searchCache: new Map()
-                            };
-                        });
-                    }),
-                    switchMap((id) =>
-                        ingresoService.delete(id).pipe(
-                            tapResponse({
-                                next: () => {
-                                    patchState(store, {
-                                        lastUpdated: Date.now()
-                                    });
-                                },
-                                error: (err: ErrorResponse) => {
-                                    console.error('[STORE] Error al eliminar ingreso:', err);
-                                    patchState(store, {
-                                        error: err.detail || 'Error al eliminar ingreso'
-                                    });
-                                }
-                            })
-                        )
-                    )
-                )
-            ),
+            // Promise (no rxMethod) para que quien llama sepa si el servidor confirmó el borrado,
+            // y sin switchMap para que un borrado múltiple no cancele las peticiones anteriores.
+            async deleteIngreso(id: string): Promise<void> {
+                const indiceIngresos = store.ingresos().findIndex((i) => i.id === id);
+                const ingresoBorrado = store.ingresos()[indiceIngresos];
+                const indicePeriodo = store.movimientosPeriodo().findIndex((i) => i.id === id);
+                const ingresoPeriodo = store.movimientosPeriodo()[indicePeriodo];
+
+                patchState(store, (state) => ({
+                    ingresos: state.ingresos.filter((i) => i.id !== id),
+                    // Un ingreso borrado deja de pertenecer a cualquier periodo: se quita
+                    // también de la tabla de "Movimientos rápidos" sin esperar a un refetch.
+                    movimientosPeriodo: state.movimientosPeriodo.filter((i) => i.id !== id),
+                    // Si el ingreso borrado pertenecía al periodo filtrado, se descuenta su
+                    // importe del sumatorio mostrado de forma optimista, igual que la fila.
+                    sumaImporteMovimientosPeriodo: ingresoPeriodo ? state.sumaImporteMovimientosPeriodo - ingresoPeriodo.importe : state.sumaImporteMovimientosPeriodo,
+                    totalRecords: state.totalRecords - 1,
+                    searchCache: new Map()
+                }));
+
+                try {
+                    await firstValueFrom(ingresoService.delete(id));
+                    patchState(store, { lastUpdated: Date.now() });
+                } catch (error) {
+                    // Se reinsertan solo las filas de este ingreso para no deshacer otros borrados en curso.
+                    const reinsertar = (lista: Ingreso[], ingreso: Ingreso | undefined, indice: number) => (ingreso ? [...lista.slice(0, indice), ingreso, ...lista.slice(indice)] : lista);
+                    patchState(store, (state) => ({
+                        ingresos: reinsertar(state.ingresos, ingresoBorrado, indiceIngresos),
+                        movimientosPeriodo: reinsertar(state.movimientosPeriodo, ingresoPeriodo, indicePeriodo),
+                        sumaImporteMovimientosPeriodo: ingresoPeriodo ? state.sumaImporteMovimientosPeriodo + ingresoPeriodo.importe : state.sumaImporteMovimientosPeriodo,
+                        totalRecords: state.totalRecords + 1,
+                        error: (error as HttpErrorLike).userMessage || 'Error al eliminar ingreso'
+                    }));
+                    throw error;
+                }
+            },
 
             // Buscar ingresos con debounce
             searchIngresos: rxMethod<string>(

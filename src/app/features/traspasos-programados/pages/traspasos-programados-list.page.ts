@@ -41,7 +41,6 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
         HelpGlossaryComponent,
         HideAmountPipe
     ],
-    providers: [MessageService, ConfirmationService],
     changeDetection: ChangeDetectionStrategy.OnPush,
     styles: [`
         /* Toolbar responsive en móvil */
@@ -449,27 +448,21 @@ export class TraspasosProgramadosListPage {
         this.currentTraspaso.set(null);
     }
 
-    saveTraspaso(traspaso: Partial<TraspasoProgramado>) {
-        if (traspaso.id) {
-            // Actualizar
-            const { id, ...updateData } = traspaso;
-            this.traspasosStore.updateTraspaso({ id, traspaso: updateData });
-            this.messageService.add({
-                severity: 'success',
-                summary: 'Actualizado',
-                detail: 'Traspaso programado actualizado correctamente'
-            });
-        } else {
-            // Crear
-            this.traspasosStore.createTraspaso(traspaso as unknown as TraspasoProgramadoCreate);
-            this.messageService.add({
-                severity: 'success',
-                summary: 'Creado',
-                detail: 'Traspaso programado creado correctamente'
-            });
+    // El formulario solo se cierra cuando el servidor confirma (el interceptor HTTP ya muestra el error).
+    async saveTraspaso(traspaso: Partial<TraspasoProgramado>) {
+        try {
+            if (traspaso.id) {
+                const { id, ...updateData } = traspaso;
+                await this.traspasosStore.updateTraspaso({ id, traspaso: updateData });
+                this.messageService.add({ severity: 'success', summary: 'Actualizado', detail: 'Traspaso programado actualizado correctamente' });
+            } else {
+                await this.traspasosStore.createTraspaso(traspaso as unknown as TraspasoProgramadoCreate);
+                this.messageService.add({ severity: 'success', summary: 'Creado', detail: 'Traspaso programado creado correctamente' });
+            }
+            this.hideDialog();
+        } catch {
+            // El formulario sigue abierto para reintentar.
         }
-        
-        this.hideDialog();
     }
 
     deleteTraspaso(traspaso: TraspasoProgramado) {
@@ -480,14 +473,16 @@ export class TraspasosProgramadosListPage {
             acceptLabel: 'Sí, eliminar',
             rejectLabel: 'Cancelar',
             acceptButtonStyleClass: 'p-button-danger',
-            accept: () => {
-                this.traspasosStore.deleteTraspaso(traspaso.id);
-                this.messageService.add({
-                    severity: 'success',
-                    summary: 'Eliminado',
-                    detail: 'Traspaso programado eliminado correctamente'
-                });
-            }
+            accept: () =>
+                this.traspasosStore.deleteTraspaso(traspaso.id).then(
+                    () =>
+                        this.messageService.add({
+                            severity: 'success',
+                            summary: 'Eliminado',
+                            detail: 'Traspaso programado eliminado correctamente'
+                        }),
+                    () => undefined // el interceptor HTTP ya muestra el error
+                )
         });
     }
 

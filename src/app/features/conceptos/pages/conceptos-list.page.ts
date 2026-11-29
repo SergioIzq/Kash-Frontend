@@ -1,5 +1,4 @@
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
-import { MessageService, ConfirmationService } from 'primeng/api';
 import { ConceptoStore } from '../store/concepto.store';
 import { Concepto } from '@/core/models/concepto.model';
 import { ConceptoCreateModalComponent } from '../components/concepto-create-modal.component';
@@ -9,7 +8,6 @@ import { BaseCrudListPage, CrudListViewComponent, CrudListConfig, TagSeverity } 
     selector: 'app-conceptos-list',
     standalone: true,
     imports: [CrudListViewComponent, ConceptoCreateModalComponent],
-    providers: [MessageService, ConfirmationService],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <ngxc-crud-list-view

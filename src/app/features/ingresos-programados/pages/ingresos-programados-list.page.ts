@@ -4,7 +4,6 @@ import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { ToastModule } from 'primeng/toast';
-import { MessageService, ConfirmationService } from 'primeng/api';
 import { Table, TableModule } from 'primeng/table';
 import { ToolbarModule } from 'primeng/toolbar';
 import { InputIconModule } from 'primeng/inputicon';
@@ -24,7 +23,6 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
     selector: 'app-ingresos-programados-list-page',
     standalone: true,
     imports: [CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, TagModule, DataViewModule, BasePageTemplateComponent, IngresoProgramadoFormModalComponent, HelpGlossaryComponent, HideAmountPipe],
-    providers: [MessageService, ConfirmationService],
     changeDetection: ChangeDetectionStrategy.OnPush,
     styles: [`
         /* Toolbar responsive en móvil */
@@ -338,26 +336,30 @@ export class IngresosProgramadosListPage extends BasePageComponent {
         this.currentIngreso = null;
     }
 
-    saveIngreso(ingreso: Partial<IngresoProgramado>) {
-        if (ingreso.id) {
-            // Actualizar
-            this.ingresosStore.update(ingreso.id, ingreso);
-            this.showSuccess('Ingreso programado actualizado correctamente');
-        } else {
-            // Crear
-            this.ingresosStore.createIngreso(ingreso);
-            this.showSuccess('Ingreso programado creado correctamente');
+    // El formulario solo se cierra cuando el servidor confirma (el interceptor HTTP ya muestra el error).
+    async saveIngreso(ingreso: Partial<IngresoProgramado>) {
+        try {
+            if (ingreso.id) {
+                await this.ingresosStore.update(ingreso.id, ingreso);
+                this.showSuccess('Ingreso programado actualizado correctamente');
+            } else {
+                await this.ingresosStore.createIngreso(ingreso);
+                this.showSuccess('Ingreso programado creado correctamente');
+            }
+            this.hideDialog();
+        } catch {
+            // El formulario sigue abierto para reintentar.
         }
-        this.hideDialog();
     }
 
     deleteIngreso(ingreso: IngresoProgramado) {
         this.confirmAction(
             `¿Estás seguro de eliminar este ingreso programado?`,
-            () => {
-                this.ingresosStore.deleteIngreso(ingreso.id);
-                this.showSuccess('Ingreso programado eliminado correctamente');
-            },
+            () =>
+                this.ingresosStore.deleteIngreso(ingreso.id).then(
+                    () => this.showSuccess('Ingreso programado eliminado correctamente'),
+                    () => undefined // el interceptor HTTP ya muestra el error
+                ),
             {
                 header: 'Confirmar eliminación',
                 acceptLabel: 'Sí, eliminar',

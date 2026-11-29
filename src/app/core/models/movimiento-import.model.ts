@@ -80,6 +80,9 @@ export interface ImportarMovimientosResult {
     duplicados: number;
     fallidos: number;
     errores: MovimientoImportError[];
+    /** IDs creados, para poder deshacer la importación (ausentes con backends antiguos). */
+    gastoIds?: string[] | null;
+    ingresoIds?: string[] | null;
 }
 
 /** Valores por defecto sensatos para el formulario de importación. */

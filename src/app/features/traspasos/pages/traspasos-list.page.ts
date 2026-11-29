@@ -4,7 +4,6 @@ import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { ToastModule } from 'primeng/toast';
-import { MessageService, ConfirmationService } from 'primeng/api';
 import { Table, TableModule } from 'primeng/table';
 import { ToolbarModule } from 'primeng/toolbar';
 import { InputIconModule } from 'primeng/inputicon';
@@ -24,7 +23,6 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
     selector: 'app-traspasos-list-page',
     standalone: true,
     imports: [CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, TagModule, DataViewModule, BasePageTemplateComponent, TraspasoFormModalComponent, HelpGlossaryComponent, HideAmountPipe],
-    providers: [MessageService, ConfirmationService],
     changeDetection: ChangeDetectionStrategy.OnPush,
     styles: [`
         /* Toolbar responsive en móvil */
@@ -353,33 +351,37 @@ export class TraspasosListPage extends BasePageComponent {
         this.currentTraspaso = null;
     }
 
-    saveTraspaso(traspaso: Partial<Traspaso>) {
-        if (traspaso.id) {
-            // Actualizar
-            this.traspasosStore.updateTraspaso({ id: traspaso.id, traspaso });
-            this.showSuccess('Traspaso actualizado correctamente');
-        } else {
-            // Crear - asegurar que todos los campos requeridos están presentes
-            const traspasoCreate: TraspasoCreate = {
-                cuentaOrigenId: traspaso.cuentaOrigenId!,
-                cuentaDestinoId: traspaso.cuentaDestinoId!,
-                importe: traspaso.importe!,
-                fecha: traspaso.fecha!,
-                descripcion: traspaso.descripcion
-            };
-            this.traspasosStore.createTraspaso(traspasoCreate);
-            this.showSuccess('Traspaso creado correctamente');
+    // El formulario solo se cierra cuando el servidor confirma (el interceptor HTTP ya muestra el error).
+    async saveTraspaso(traspaso: Partial<Traspaso>) {
+        try {
+            if (traspaso.id) {
+                await this.traspasosStore.updateTraspaso({ id: traspaso.id, traspaso });
+                this.showSuccess('Traspaso actualizado correctamente');
+            } else {
+                const traspasoCreate: TraspasoCreate = {
+                    cuentaOrigenId: traspaso.cuentaOrigenId!,
+                    cuentaDestinoId: traspaso.cuentaDestinoId!,
+                    importe: traspaso.importe!,
+                    fecha: traspaso.fecha!,
+                    descripcion: traspaso.descripcion
+                };
+                await this.traspasosStore.createTraspaso(traspasoCreate);
+                this.showSuccess('Traspaso creado correctamente');
+            }
+            this.hideDialog();
+        } catch {
+            // El formulario sigue abierto para reintentar.
         }
-        this.hideDialog();
     }
 
     deleteTraspaso(traspaso: Traspaso) {
         this.confirmAction(
             `¿Estás seguro de eliminar este traspaso de ${traspaso.importe}€?`,
-            () => {
-                this.traspasosStore.deleteTraspaso(traspaso.id);
-                this.showSuccess('Traspaso eliminado correctamente');
-            },
+            () =>
+                this.traspasosStore.deleteTraspaso(traspaso.id).then(
+                    () => this.showSuccess('Traspaso eliminado correctamente'),
+                    () => undefined // el interceptor HTTP ya muestra el error
+                ),
             {
                 header: 'Confirmar eliminación',
                 acceptLabel: 'Sí, eliminar',

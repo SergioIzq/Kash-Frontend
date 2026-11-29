@@ -1,4 +1,5 @@
 import { Component, inject, input, output, effect, ChangeDetectionStrategy, signal } from '@angular/core';
+import { LoadingService } from '@/core/services/loading.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
@@ -289,7 +290,7 @@ interface GastoProgramadoFormData extends Omit<Partial<GastoProgramado>, 'fechaE
             <ng-template pTemplate="footer">
                 <div class="flex justify-end gap-2 border-top-1 surface-border pt-3">
                     <p-button label="Cancelar" icon="pi pi-times" [text]="true" [rounded]="true" severity="secondary" (onClick)="onCancel()" />
-                    <p-button label="{{ isEditMode() ? 'Actualizar' : 'Guardar' }}" icon="pi pi-check" [rounded]="true" severity="primary" (onClick)="onSave()" />
+                    <p-button [loading]="guardandoPeticion()" label="{{ isEditMode() ? 'Actualizar' : 'Guardar' }}" icon="pi pi-check" [rounded]="true" severity="primary" (onClick)="onSave()" />
                 </div>
             </ng-template>
         </p-drawer>
@@ -308,6 +309,9 @@ interface GastoProgramadoFormData extends Omit<Partial<GastoProgramado>, 'fechaE
     `]
 })
 export class GastoProgramadoFormModalComponent {
+    /** Hay peticiones HTTP en curso: deshabilita Guardar y evita envíos dobles. */
+    protected readonly guardandoPeticion = inject(LoadingService).loading;
+
     private messageService = inject(MessageService);
     private conceptoStore = inject(ConceptoStore);
     private categoriaStore = inject(CategoriaStore);
@@ -609,6 +613,11 @@ export class GastoProgramadoFormModalComponent {
             return;
         }
 
+        const fecha = this.formData.fechaEjecucion instanceof Date ? this.formData.fechaEjecucion : new Date();
+        // Hora local sin zona (YYYY-MM-DDTHH:mm:ss): toISOString() a secas pasaría a UTC y
+        // en España una ejecución a las 00:30 se guardaría el día anterior.
+        const fechaLocal = new Date(fecha.getTime() - fecha.getTimezoneOffset() * 60000);
+
         const toSave: Partial<GastoProgramado> = {
             ...this.formData,
             // IDs y Nombres
@@ -626,14 +635,11 @@ export class GastoProgramadoFormModalComponent {
             formaPagoNombre: this.selectedFormaPago.nombre,
             descripcion: this.formData.descripcion?.trim() || undefined,
 
-            // Conversión inversa: Date object -> String (ISO) para el backend
-            fechaEjecucion: this.formData.fechaEjecucion instanceof Date 
-                ? this.formData.fechaEjecucion.toISOString().split('T')[0] // 'YYYY-MM-DD' o ISO completo según tu back
-                : new Date().toISOString()
+            fechaEjecucion: fechaLocal.toISOString().slice(0, 19)
         };
 
         this.save.emit(toSave);
-        this.closeModal();
+        // Lo cierra la página cuando el servidor confirma: si falla, no se pierde lo escrito.
     }
 
     onCancel() { this.cancel.emit(); this.closeModal(); }

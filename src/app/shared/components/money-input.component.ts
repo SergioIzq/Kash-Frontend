@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, forwardRef, input, signal } from '@angular/core';
+import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, forwardRef, input, signal, viewChild } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 
 /**
@@ -21,6 +21,7 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <input
+            #campo
             type="text"
             inputmode="decimal"
             autocomplete="off"
@@ -60,10 +61,23 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
         },
     ],
 })
-export class MoneyInputComponent implements ControlValueAccessor {
+export class MoneyInputComponent implements ControlValueAccessor, AfterViewInit {
     readonly inputClass = input('');
     readonly placeholder = input('0,00 €');
     readonly inputId = input<string | null>(null);
+    readonly autoFocus = input(false);
+
+    private readonly campo = viewChild.required<ElementRef<HTMLInputElement>>('campo');
+
+    ngAfterViewInit(): void {
+        if (this.autoFocus()) {
+            this.focus();
+        }
+    }
+
+    focus(): void {
+        this.campo().nativeElement.focus();
+    }
 
     protected readonly displayValue = signal('');
     protected readonly disabled = signal(false);

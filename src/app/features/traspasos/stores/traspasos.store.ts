@@ -134,37 +134,25 @@ export const TraspasosStore = signalStore(
             }
         },
 
-        deleteTraspaso: rxMethod<string>(
-            pipe(
-                switchMap((id) => {
-                    const traspasoEliminado = store.traspasos().find(t => t.id === id);
-                    const totalAnterior = store.totalRecords();
+        async deleteTraspaso(id: string): Promise<void> {
+            const traspasoEliminado = store.traspasos().find((t) => t.id === id);
 
-                    patchState(store, {
-                        traspasos: store.traspasos().filter(t => t.id !== id),
-                        totalRecords: store.totalRecords() - 1
-                    });
+            patchState(store, (state) => ({
+                traspasos: state.traspasos.filter((t) => t.id !== id),
+                totalRecords: state.totalRecords - 1
+            }));
 
-                    return traspasoService.delete(id).pipe(
-                        tapResponse({
-                            next: () => {
-                                patchState(store, { error: null });
-                            },
-                            error: (error: HttpErrorLike) => {
-                                if (traspasoEliminado) {
-                                    patchState(store, {
-                                        traspasos: [...store.traspasos(), traspasoEliminado],
-                                        totalRecords: totalAnterior,
-                                        error: error.message || 'Error al eliminar traspaso'
-                                    });
-                                } else {
-                                    patchState(store, { error: error.message || 'Error al eliminar traspaso' });
-                                }
-                            }
-                        })
-                    );
-                })
-            )
-        )
+            try {
+                await firstValueFrom(traspasoService.delete(id));
+                patchState(store, { error: null });
+            } catch (error) {
+                patchState(store, (state) => ({
+                    traspasos: traspasoEliminado ? [...state.traspasos, traspasoEliminado] : state.traspasos,
+                    totalRecords: state.totalRecords + 1,
+                    error: (error as HttpErrorLike).userMessage || 'Error al eliminar traspaso'
+                }));
+                throw error;
+            }
+        }
     }))
 );
