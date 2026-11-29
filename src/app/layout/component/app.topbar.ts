@@ -67,6 +67,9 @@ import { AuthStore } from '../../core/stores/auth.store';
 
         <div class="layout-topbar-actions">
             <div class="layout-config-menu">
+                <button type="button" class="layout-topbar-action layout-topbar-action-highlight" routerLink="/alta-rapida" title="Alta rápida de gasto o ingreso">
+                    <i class="pi pi-plus"></i>
+                </button>
                 <button type="button" class="layout-topbar-action" (click)="descargarGuia()" title="Descargar Guía de Usuario">
                     <i class="pi pi-file-pdf"></i>
                 </button>

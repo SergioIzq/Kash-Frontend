@@ -1,5 +1,4 @@
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
-import { MessageService, ConfirmationService } from 'primeng/api';
 import { ClienteStore } from '../store/cliente.store';
 import { Cliente } from '@/core/models/cliente.model';
 import { ClienteFormModalComponent } from '../components/cliente-form-modal.component';
@@ -9,7 +8,6 @@ import { BaseCrudListPage, CrudListViewComponent, CrudListConfig } from '@sergio
     selector: 'app-clientes-list-page',
     standalone: true,
     imports: [CrudListViewComponent, ClienteFormModalComponent],
-    providers: [MessageService, ConfirmationService],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <ngxc-crud-list-view

@@ -1,4 +1,5 @@
 import { Component, inject, input, output, effect, ChangeDetectionStrategy, signal } from '@angular/core';
+import { LoadingService } from '@/core/services/loading.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DrawerModule } from 'primeng/drawer';
@@ -128,7 +129,7 @@ interface TraspasoFormData extends Omit<Partial<Traspaso>, 'fecha'> {
             <ng-template pTemplate="footer">
                 <div class="flex justify-end gap-2 p-3 surface-border border-top-1">
                     <p-button label="Cancelar" icon="pi pi-times" [text]="true" severity="secondary" (onClick)="onCancel()" />
-                    <p-button label="Guardar Traspaso" icon="pi pi-check" (onClick)="onSave()" />
+                    <p-button [loading]="guardandoPeticion()" label="Guardar Traspaso" icon="pi pi-check" (onClick)="onSave()" />
                 </div>
             </ng-template>
         </p-drawer>
@@ -159,6 +160,9 @@ interface TraspasoFormData extends Omit<Partial<Traspaso>, 'fecha'> {
     ]
 })
 export class TraspasoFormModalComponent {
+    /** Hay peticiones HTTP en curso: deshabilita Guardar y evita envíos dobles. */
+    protected readonly guardandoPeticion = inject(LoadingService).loading;
+
     private messageService = inject(MessageService);
     private cuentaStore = inject(CuentaStore);
 
@@ -439,7 +443,7 @@ export class TraspasoFormModalComponent {
         };
 
         this.save.emit(traspasoToSave);
-        this.closeModal();
+        // Lo cierra la página cuando el servidor confirma: si falla, no se pierde lo escrito.
     }
 
     onCancel() {

@@ -278,7 +278,7 @@ export class ConceptoCreateModalComponent {
             rejectLabel: 'Cancelar',
             accept: () => {
                 this.save.emit(conceptoData);
-                this.closeModal();
+                // Lo cierra la página cuando el servidor confirma: si falla, no se pierde lo escrito.
             }
         });
     }

@@ -1,5 +1,4 @@
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
-import { MessageService, ConfirmationService } from 'primeng/api';
 import { PersonaStore } from '../store/persona.store';
 import { Persona } from '@/core/models/persona.model';
 import { PersonaFormModalComponent } from '../components/persona-form-modal.component';
@@ -9,7 +8,6 @@ import { BaseCrudListPage, CrudListViewComponent, CrudListConfig } from '@sergio
     selector: 'app-personas-list-page',
     standalone: true,
     imports: [CrudListViewComponent, PersonaFormModalComponent],
-    providers: [MessageService, ConfirmationService],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <ngxc-crud-list-view

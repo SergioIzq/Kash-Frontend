@@ -1,5 +1,4 @@
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
-import { MessageService, ConfirmationService } from 'primeng/api';
 import { CategoriaStore } from '@/features/categorias/store/categoria.store';
 import { Categoria } from '@/core/models/categoria.model';
 import { CategoriaFormModalComponent } from '../components/categoria-form-modal.component';
@@ -9,7 +8,6 @@ import { BaseCrudListPage, CrudListViewComponent, CrudListConfig } from '@sergio
     selector: 'app-categorias-list',
     standalone: true,
     imports: [CrudListViewComponent, CategoriaFormModalComponent],
-    providers: [MessageService, ConfirmationService],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <ngxc-crud-list-view

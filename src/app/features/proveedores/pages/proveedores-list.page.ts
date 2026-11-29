@@ -1,5 +1,4 @@
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
-import { MessageService, ConfirmationService } from 'primeng/api';
 import { ProveedorStore } from '../store/proveedor.store';
 import { Proveedor } from '@/core/models/proveedor.model';
 import { ProveedorFormModalComponent } from '../components/proveedor-form-modal.component';
@@ -9,7 +8,6 @@ import { BaseCrudListPage, CrudListViewComponent, CrudListConfig } from '@sergio
     selector: 'app-proveedores-list-page',
     standalone: true,
     imports: [CrudListViewComponent, ProveedorFormModalComponent],
-    providers: [MessageService, ConfirmationService],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <ngxc-crud-list-view

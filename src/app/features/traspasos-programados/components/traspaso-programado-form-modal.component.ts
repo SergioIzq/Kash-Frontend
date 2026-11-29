@@ -1,5 +1,6 @@
 import { Component, inject, input, output, effect, ChangeDetectionStrategy, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { LoadingService } from '@/core/services/loading.service';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
@@ -196,7 +197,7 @@ interface TraspasoProgramadoFormData extends Omit<Partial<TraspasoProgramado>, '
             <ng-template pTemplate="footer">
                 <div class="flex justify-end gap-2 border-top-1 surface-border pt-3">
                     <p-button label="Cancelar" icon="pi pi-times" [text]="true" [rounded]="true" severity="secondary" (onClick)="onCancel()" />
-                    <p-button label="{{ isEditMode() ? 'Actualizar' : 'Guardar Programación' }}" icon="pi pi-check" [rounded]="true" severity="primary" (onClick)="onSave()" />
+                    <p-button label="{{ isEditMode() ? 'Actualizar' : 'Guardar Programación' }}" icon="pi pi-check" [rounded]="true" severity="primary" [loading]="guardandoPeticion()" (onClick)="onSave()" />
                 </div>
             </ng-template>
         </p-drawer>
@@ -220,6 +221,8 @@ interface TraspasoProgramadoFormData extends Omit<Partial<TraspasoProgramado>, '
 export class TraspasoProgramadoFormModalComponent {
     private messageService = inject(MessageService);
     private cuentaStore = inject(CuentaStore);
+    /** Hay peticiones HTTP en curso: deshabilita Guardar y evita envíos dobles. */
+    protected readonly guardandoPeticion = inject(LoadingService).loading;
 
     // Inputs/Outputs
     visible = input<boolean>(false);
@@ -388,9 +391,8 @@ export class TraspasoProgramadoFormModalComponent {
             traspasoToSave.id = this.traspasoProgramado()?.id;
         }
 
+        // Lo cierra (y resetea) la página cuando el servidor confirma: si falla, no se pierde lo escrito.
         this.save.emit(traspasoToSave);
-        this.resetForm();
-        this.isVisible = false;
     }
 
     private validateForm(): boolean {

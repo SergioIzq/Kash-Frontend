@@ -3,7 +3,7 @@ import { patchState, signalStore, withComputed, withMethods, withState } from '@
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
 import { firstValueFrom, pipe, switchMap, tap } from 'rxjs';
 import { tapResponse } from '@ngrx/operators';
-import { IngresoProgramadoService } from '@/core/services/api/ingreso-programado.service';
+import { IngresoProgramadoService, IngresoProgramadoCreate } from '@/core/services/api/ingreso-programado.service';
 import { IngresoProgramado } from '@/core/models/ingreso-programado.model';
 import { HttpErrorLike } from '@/core/models/error-response.model';
 
@@ -66,62 +66,57 @@ export const IngresosProgramadosStore = signalStore(
             )
         ),
 
-        createIngreso: rxMethod<any>(
-            pipe(
-                switchMap((ingreso) => {
-                    const tempId = `temp_${Date.now()}`;
-                    const tempIngreso: IngresoProgramado = {
-                        id: tempId,
-                        conceptoId: ingreso.conceptoId,
-                        conceptoNombre: '',
-                        categoriaId: ingreso.categoriaId,
-                        categoriaNombre: '',
-                        clienteId: ingreso.clienteId,
-                        clienteNombre: '',
-                        personaId: ingreso.personaId,
-                        personaNombre: '',
-                        cuentaId: ingreso.cuentaId,
-                        cuentaNombre: '',
-                        formaPagoId: ingreso.formaPagoId,
-                        formaPagoNombre: '',
-                        importe: ingreso.importe,
-                        descripcion: ingreso.descripcion,
-                        fechaEjecucion: ingreso.fechaEjecucion,
-                        frecuencia: ingreso.frecuencia,
-                        activo: ingreso.activo ?? true,
-                        usuarioId: ''
-                    };
+        // Promise (no rxMethod) para que la página cierre el formulario solo cuando el servidor confirma.
+        async createIngreso(ingreso: Partial<IngresoProgramado>): Promise<string> {
+            const tempId = `temp_${Date.now()}`;
+            // Fila provisional hasta que el servidor devuelva el id real.
+            const tempIngreso = {
+                id: tempId,
+                conceptoId: ingreso.conceptoId,
+                conceptoNombre: ingreso.conceptoNombre ?? '',
+                categoriaId: ingreso.categoriaId,
+                categoriaNombre: ingreso.categoriaNombre ?? '',
+                clienteId: ingreso.clienteId,
+                clienteNombre: ingreso.clienteNombre ?? '',
+                personaId: ingreso.personaId,
+                personaNombre: ingreso.personaNombre ?? '',
+                cuentaId: ingreso.cuentaId,
+                cuentaNombre: ingreso.cuentaNombre ?? '',
+                formaPagoId: ingreso.formaPagoId,
+                formaPagoNombre: ingreso.formaPagoNombre ?? '',
+                importe: ingreso.importe,
+                descripcion: ingreso.descripcion,
+                fechaEjecucion: ingreso.fechaEjecucion,
+                frecuencia: ingreso.frecuencia,
+                activo: ingreso.activo ?? true,
+                usuarioId: ''
+            } as IngresoProgramado;
 
-                    patchState(store, {
-                        ingresosProgramados: [tempIngreso, ...store.ingresosProgramados()],
-                        totalRecords: store.totalRecords() + 1,
-                        loading: true
-                    });
+            patchState(store, (state) => ({
+                ingresosProgramados: [tempIngreso, ...state.ingresosProgramados],
+                totalRecords: state.totalRecords + 1,
+                loading: true
+            }));
 
-                    return service.create(ingreso).pipe(
-                        tapResponse({
-                            next: (id: string) => {
-                                patchState(store, {
-                                    ingresosProgramados: store.ingresosProgramados().map(i =>
-                                        i.id === tempId ? { ...tempIngreso, id } : i
-                                    ),
-                                    loading: false,
-                                    error: null
-                                });
-                            },
-                            error: (error: HttpErrorLike) => {
-                                patchState(store, {
-                                    ingresosProgramados: store.ingresosProgramados().filter(i => i.id !== tempId),
-                                    totalRecords: store.totalRecords() - 1,
-                                    loading: false,
-                                    error: error.message || 'Error al crear ingreso programado'
-                                });
-                            }
-                        })
-                    );
-                })
-            )
-        ),
+            try {
+                // fechaEjecucion llega como texto local (YYYY-MM-DDTHH:mm:ss), no como Date: es lo que espera el backend.
+                const id = await firstValueFrom(service.create(ingreso as unknown as IngresoProgramadoCreate));
+                patchState(store, (state) => ({
+                    ingresosProgramados: state.ingresosProgramados.map((x) => (x.id === tempId ? { ...tempIngreso, id } : x)),
+                    loading: false,
+                    error: null
+                }));
+                return id;
+            } catch (error) {
+                patchState(store, (state) => ({
+                    ingresosProgramados: state.ingresosProgramados.filter((x) => x.id !== tempId),
+                    totalRecords: state.totalRecords - 1,
+                    loading: false,
+                    error: (error as HttpErrorLike).userMessage || 'Error al crear ingreso programado'
+                }));
+                throw error;
+            }
+        },
 
         async update(id: string, ingreso: Partial<IngresoProgramado>): Promise<string> {
             const ingresoAnterior = store.ingresosProgramados().find(i => i.id === id);
@@ -154,40 +149,26 @@ export const IngresosProgramadosStore = signalStore(
             }
         },
 
-        deleteIngreso: rxMethod<string>(
-            pipe(
-                switchMap((id) => {
-                    const ingresoEliminado = store.ingresosProgramados().find(i => i.id === id);
-                    const totalAnterior = store.totalRecords();
+        async deleteIngreso(id: string): Promise<void> {
+            const ingresoEliminado = store.ingresosProgramados().find((i) => i.id === id);
 
-                    patchState(store, {
-                        ingresosProgramados: store.ingresosProgramados().filter(i => i.id !== id),
-                        totalRecords: store.totalRecords() - 1
-                    });
+            patchState(store, (state) => ({
+                ingresosProgramados: state.ingresosProgramados.filter((i) => i.id !== id),
+                totalRecords: state.totalRecords - 1
+            }));
 
-                    return service.delete(id).pipe(
-                        tapResponse({
-                            next: () => {
-                                patchState(store, { error: null });
-                            },
-                            error: (error: HttpErrorLike) => {
-                                if (ingresoEliminado) {
-                                    patchState(store, {
-                                        ingresosProgramados: [...store.ingresosProgramados(), ingresoEliminado],
-                                        totalRecords: totalAnterior,
-                                        error: error.message || 'Error al eliminar ingreso programado'
-                                    });
-                                } else {
-                                    patchState(store, {
-                                        error: error.message || 'Error al eliminar ingreso programado'
-                                    });
-                                }
-                            }
-                        })
-                    );
-                })
-            )
-        ),
+            try {
+                await firstValueFrom(service.delete(id));
+                patchState(store, { error: null });
+            } catch (error) {
+                patchState(store, (state) => ({
+                    ingresosProgramados: ingresoEliminado ? [...state.ingresosProgramados, ingresoEliminado] : state.ingresosProgramados,
+                    totalRecords: state.totalRecords + 1,
+                    error: (error as HttpErrorLike).userMessage || 'Error al eliminar ingreso programado'
+                }));
+                throw error;
+            }
+        },
 
         selectIngreso(ingreso: IngresoProgramado | null) {
             patchState(store, { selectedIngreso: ingreso });

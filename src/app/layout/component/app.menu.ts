@@ -31,6 +31,11 @@ export class AppMenu {
                 icon: 'pi pi-fw pi-wallet',
                 items: [
                     {
+                        label: 'Alta rápida',
+                        icon: 'pi pi-fw pi-bolt',
+                        routerLink: ['/alta-rapida']
+                    },
+                    {
                         label: 'Gastos',
                         icon: 'pi pi-fw pi-arrow-down',
                         routerLink: ['/gastos']

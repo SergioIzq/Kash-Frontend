@@ -105,166 +105,115 @@ export const TraspasosProgramadosStore = signalStore(
                 )
             ),
 
-            createTraspaso: rxMethod<TraspasoProgramadoCreate>(
-                pipe(
-                    tap((traspaso) => {
-                        // Actualización optimista: crear objeto temporal
-                        const cuentas = cuentaStore.cuentas();
-                        const cuentaOrigen = cuentas.find(c => c.id === traspaso.cuentaOrigenId);
-                        const cuentaDestino = cuentas.find(c => c.id === traspaso.cuentaDestinoId);
+            // Promise (no rxMethod) para que la página cierre el formulario solo cuando el servidor confirma.
+            async createTraspaso(traspaso: TraspasoProgramadoCreate): Promise<string> {
+                const cuentas = cuentaStore.cuentas();
+                const tempId = `temp-${Date.now()}`;
+                const tempTraspaso: TraspasoProgramado = {
+                    id: tempId,
+                    cuentaOrigenId: traspaso.cuentaOrigenId,
+                    cuentaOrigenNombre: cuentas.find((c) => c.id === traspaso.cuentaOrigenId)?.nombre || '',
+                    cuentaDestinoId: traspaso.cuentaDestinoId,
+                    cuentaDestinoNombre: cuentas.find((c) => c.id === traspaso.cuentaDestinoId)?.nombre || '',
+                    importe: traspaso.importe,
+                    frecuencia: traspaso.frecuencia,
+                    fechaEjecucion: traspaso.fechaEjecucion,
+                    activo: traspaso.activo,
+                    descripcion: traspaso.descripcion,
+                    usuarioId: '',
+                    hangfireJobId: undefined,
+                    saldoCuentaOrigen: undefined,
+                    saldoCuentaDestino: undefined
+                };
 
-                        const tempTraspaso: TraspasoProgramado = {
-                            id: `temp-${Date.now()}`,
-                            cuentaOrigenId: traspaso.cuentaOrigenId,
-                            cuentaOrigenNombre: cuentaOrigen?.nombre || '',
-                            cuentaDestinoId: traspaso.cuentaDestinoId,
-                            cuentaDestinoNombre: cuentaDestino?.nombre || '',
-                            importe: traspaso.importe,
-                            frecuencia: traspaso.frecuencia,
-                            fechaEjecucion: traspaso.fechaEjecucion,
-                            activo: traspaso.activo,
-                            descripcion: traspaso.descripcion,
-                            usuarioId: '',
-                            hangfireJobId: undefined,
-                            saldoCuentaOrigen: undefined,
-                            saldoCuentaDestino: undefined
-                        };
+                patchState(store, (state) => ({
+                    traspasos: [...state.traspasos, tempTraspaso],
+                    totalRecords: state.totalRecords + 1,
+                    loading: true,
+                    searchCache: new Map()
+                }));
 
-                        patchState(store, {
-                            traspasos: [...store.traspasos(), tempTraspaso],
-                            totalRecords: store.totalRecords() + 1,
-                            loading: true,
-                            searchCache: new Map() // Limpiar cache
-                        });
-                    }),
-                    switchMap((traspaso) =>
-                        service.create(traspaso).pipe(
-                            tapResponse({
-                                next: (id) => {
-                                    // Reemplazar objeto temporal con el real
-                                    const traspasos = store.traspasos().filter(t => !t.id.startsWith('temp-'));
-                                    patchState(store, {
-                                        traspasos,
-                                        loading: false,
-                                        error: null,
-                                        lastUpdated: Date.now()
-                                    });
-                                },
-                                error: (error: HttpErrorLike) => {
-                                    // Rollback: eliminar objeto temporal
-                                    const traspasos = store.traspasos().filter(t => !t.id.startsWith('temp-'));
-                                    patchState(store, {
-                                        traspasos,
-                                        totalRecords: store.totalRecords() - 1,
-                                        loading: false,
-                                        error: error.message || 'Error al crear traspaso programado'
-                                    });
-                                }
-                            })
-                        )
-                    )
-                )
-            ),
+                try {
+                    const id = await firstValueFrom(service.create(traspaso));
+                    patchState(store, (state) => ({
+                        traspasos: state.traspasos.map((t) => (t.id === tempId ? { ...tempTraspaso, id } : t)),
+                        loading: false,
+                        error: null,
+                        lastUpdated: Date.now()
+                    }));
+                    return id;
+                } catch (error) {
+                    patchState(store, (state) => ({
+                        traspasos: state.traspasos.filter((t) => t.id !== tempId),
+                        totalRecords: state.totalRecords - 1,
+                        loading: false,
+                        error: (error as HttpErrorLike).userMessage || 'Error al crear traspaso programado'
+                    }));
+                    throw error;
+                }
+            },
 
-            updateTraspaso: rxMethod<{ id: string; traspaso: Partial<TraspasoProgramado> }>(
-                pipe(
-                    switchMap(({ id, traspaso }) => {
-                        // Actualización optimista: guardar estado anterior (en closure para el rollback)
-                        const traspasoAnterior = store.traspasos().find(t => t.id === id);
-                        if (!traspasoAnterior) return EMPTY;
+            async updateTraspaso({ id, traspaso }: { id: string; traspaso: Partial<TraspasoProgramado> }): Promise<void> {
+                const traspasoAnterior = store.traspasos().find((t) => t.id === id);
+                if (!traspasoAnterior) return;
 
-                        const cuentas = cuentaStore.cuentas();
+                const cuentas = cuentaStore.cuentas();
+                const traspasoActualizado: TraspasoProgramado = {
+                    ...traspasoAnterior,
+                    ...traspaso,
+                    cuentaOrigenNombre: traspaso.cuentaOrigenId
+                        ? cuentas.find((c) => c.id === traspaso.cuentaOrigenId)?.nombre || traspasoAnterior.cuentaOrigenNombre
+                        : traspasoAnterior.cuentaOrigenNombre,
+                    cuentaDestinoNombre: traspaso.cuentaDestinoId
+                        ? cuentas.find((c) => c.id === traspaso.cuentaDestinoId)?.nombre || traspasoAnterior.cuentaDestinoNombre
+                        : traspasoAnterior.cuentaDestinoNombre
+                };
 
-                        const traspasoActualizado: TraspasoProgramado = {
-                            ...traspasoAnterior,
-                            ...traspaso,
-                            cuentaOrigenNombre: traspaso.cuentaOrigenId
-                                ? cuentas.find(c => c.id === traspaso.cuentaOrigenId)?.nombre || traspasoAnterior.cuentaOrigenNombre
-                                : traspasoAnterior.cuentaOrigenNombre,
-                            cuentaDestinoNombre: traspaso.cuentaDestinoId
-                                ? cuentas.find(c => c.id === traspaso.cuentaDestinoId)?.nombre || traspasoAnterior.cuentaDestinoNombre
-                                : traspasoAnterior.cuentaDestinoNombre
-                        };
+                patchState(store, (state) => ({
+                    traspasos: state.traspasos.map((t) => (t.id === id ? traspasoActualizado : t)),
+                    loading: true,
+                    searchCache: new Map()
+                }));
 
-                        patchState(store, {
-                            traspasos: store.traspasos().map(t => t.id === id ? traspasoActualizado : t),
-                            loading: true,
-                            searchCache: new Map() // Limpiar cache
-                        });
+                try {
+                    await firstValueFrom(service.update(id, traspaso));
+                    patchState(store, { loading: false, error: null, lastUpdated: Date.now() });
+                } catch (error) {
+                    patchState(store, (state) => ({
+                        traspasos: state.traspasos.map((t) => (t.id === id ? traspasoAnterior : t)),
+                        loading: false,
+                        error: (error as HttpErrorLike).userMessage || 'Error al actualizar traspaso programado'
+                    }));
+                    throw error;
+                }
+            },
 
-                        return service.update(id, traspaso).pipe(
-                            tapResponse({
-                                next: () => {
-                                    patchState(store, {
-                                        loading: false,
-                                        error: null,
-                                        lastUpdated: Date.now()
-                                    });
-                                },
-                                error: (error: HttpErrorLike) => {
-                                    // Rollback: restaurar estado anterior
-                                    patchState(store, {
-                                        traspasos: store.traspasos().map(t => t.id === id ? traspasoAnterior : t),
-                                        loading: false,
-                                        error: error.message || 'Error al actualizar traspaso programado'
-                                    });
-                                }
-                            })
-                        );
-                    })
-                )
-            ),
+            async deleteTraspaso(id: string): Promise<void> {
+                const traspasoEliminado = store.traspasos().find((t) => t.id === id);
+                if (!traspasoEliminado) {
+                    throw new Error('Traspaso no encontrado');
+                }
 
-            deleteTraspaso: rxMethod<string>(
-                pipe(
-                    switchMap((id) => {
-                        // Guardar para rollback ANTES de eliminar
-                        const traspasoEliminado = store.traspasos().find(t => t.id === id);
-                        const totalAnterior = store.totalRecords();
-                        
-                        if (!traspasoEliminado) {
-                            throw new Error('Traspaso no encontrado');
-                        }
+                patchState(store, (state) => ({
+                    traspasos: state.traspasos.filter((t) => t.id !== id),
+                    totalRecords: state.totalRecords - 1,
+                    loading: true,
+                    searchCache: new Map()
+                }));
 
-                        // Actualización optimista: eliminar de la lista
-                        const traspasos = store.traspasos().filter(t => t.id !== id);
-                        patchState(store, {
-                            traspasos,
-                            totalRecords: totalAnterior - 1,
-                            loading: true,
-                            searchCache: new Map() // Limpiar cache
-                        });
-
-                        return service.delete(id).pipe(
-                            tapResponse({
-                                next: () => {
-                                    patchState(store, {
-                                        loading: false,
-                                        error: null,
-                                        lastUpdated: Date.now()
-                                    });
-                                },
-                                error: (error: HttpErrorLike) => {
-                                    // Rollback: restaurar el elemento eliminado
-                                    const traspasos = [...store.traspasos(), traspasoEliminado]
-                                        .sort((a, b) => {
-                                            const fechaA = new Date(a.fechaEjecucion).getTime();
-                                            const fechaB = new Date(b.fechaEjecucion).getTime();
-                                            return fechaB - fechaA;
-                                        });
-                                    
-                                    patchState(store, {
-                                        traspasos,
-                                        totalRecords: totalAnterior,
-                                        loading: false,
-                                        error: error.message || 'Error al eliminar traspaso programado'
-                                    });
-                                }
-                            })
-                        );
-                    })
-                )
-            ),
+                try {
+                    await firstValueFrom(service.delete(id));
+                    patchState(store, { loading: false, error: null, lastUpdated: Date.now() });
+                } catch (error) {
+                    patchState(store, (state) => ({
+                        traspasos: [...state.traspasos, traspasoEliminado].sort((a, b) => new Date(b.fechaEjecucion).getTime() - new Date(a.fechaEjecucion).getTime()),
+                        totalRecords: state.totalRecords + 1,
+                        loading: false,
+                        error: (error as HttpErrorLike).userMessage || 'Error al eliminar traspaso programado'
+                    }));
+                    throw error;
+                }
+            },
 
             selectTraspaso(traspaso: TraspasoProgramado | null) {
                 patchState(store, { selectedTraspaso: traspaso });

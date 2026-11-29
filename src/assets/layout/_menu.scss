@@ -100,6 +100,10 @@
             overflow: hidden;
             border-radius: var(--content-border-radius);
 
+            &.layout-submenu-collapsed {
+                height: 0;
+            }
+
             li {
                 a {
                     margin-left: 1rem;

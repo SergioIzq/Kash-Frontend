@@ -1,6 +1,5 @@
 import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
 import { ApplicationConfig, isDevMode, LOCALE_ID } from '@angular/core';
-import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
 import { provideRouter, withEnabledBlockingInitialNavigation, withInMemoryScrolling, withPreloading, PreloadAllModules } from '@angular/router';
 import Aura from '@primeuix/themes/aura';
 import { ConfirmationService, MessageService } from 'primeng/api';
@@ -32,7 +31,6 @@ export const appConfig: ApplicationConfig = {
                 errorInterceptor
             ])
         ),
-        provideAnimationsAsync(),
         providePrimeNG({ 
             theme: { 
                 preset: Aura, 

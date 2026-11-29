@@ -6,7 +6,6 @@ import { TableModule, Table } from 'primeng/table';
 import { InputTextModule } from 'primeng/inputtext';
 import { TagModule } from 'primeng/tag';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
-import { MessageService, ConfirmationService } from 'primeng/api';
 import { ToastModule } from 'primeng/toast';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { ToolbarModule } from 'primeng/toolbar';
@@ -44,7 +43,6 @@ import { LayoutService } from '@/layout/service/layout.service';
         ReglaCategorizacionFormModalComponent,
         BasePageTemplateComponent
     ],
-    providers: [MessageService, ConfirmationService],
     changeDetection: ChangeDetectionStrategy.OnPush,
     styles: [`
         /* Toolbar responsive en móvil */
@@ -377,14 +375,15 @@ export class ReglasCategorizacionListPage extends BasePageComponent {
     deleteRegla(regla: ReglaCategorizacion): void {
         this.confirmAction(
             `¿Eliminar la regla para "${regla.patron}"?`,
-            () => {
-                this.store.deleteRegla(regla.id);
-            },
+            () =>
+                this.store.deleteRegla(regla.id).then(
+                    () => this.showSuccess('Regla eliminada correctamente'),
+                    () => undefined // el interceptor HTTP ya muestra el error
+                ),
             {
                 header: 'Confirmar eliminación',
                 acceptLabel: 'Sí, eliminar',
-                rejectLabel: 'Cancelar',
-                successMessage: 'Regla eliminada correctamente'
+                rejectLabel: 'Cancelar'
             }
         );
     }

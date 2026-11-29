@@ -1,4 +1,5 @@
 import { Component, inject, input, output, effect, ChangeDetectionStrategy, signal } from '@angular/core';
+import { LoadingService } from '@/core/services/loading.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DialogModule } from 'primeng/dialog';
@@ -49,12 +50,15 @@ import { Persona } from '@/core/models/persona.model';
 
             <ng-template #footer>
                 <p-button label="Cancelar" icon="pi pi-times" text (click)="onCancel()" />
-                <p-button label="Guardar" icon="pi pi-check" (click)="onSave()" />
+                <p-button [loading]="guardandoPeticion()" label="Guardar" icon="pi pi-check" (click)="onSave()" />
             </ng-template>
         </p-dialog>
     `
 })
 export class PersonaFormModalComponent {
+    /** Hay peticiones HTTP en curso: deshabilita Guardar y evita envíos dobles. */
+    protected readonly guardandoPeticion = inject(LoadingService).loading;
+
     private messageService = inject(MessageService);
 
     // Inputs/Outputs
@@ -118,7 +122,7 @@ export class PersonaFormModalComponent {
         }
 
         this.save.emit(this.formData);
-        this.closeModal();
+        // Lo cierra la página cuando el servidor confirma: si falla, no se pierde lo escrito.
     }
 
     onCancel() {
