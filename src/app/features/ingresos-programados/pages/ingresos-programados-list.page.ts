@@ -19,6 +19,7 @@ import { LayoutService } from '@/layout/service/layout.service';
 import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
 import { IngresoProgramadoFormModalComponent } from '../components/ingreso-programado-form-modal.component';
 import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
+import { ActivatedRoute, Router } from '@angular/router';
 
 @Component({
     selector: 'app-ingresos-programados-list-page',
@@ -118,7 +119,11 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                                     <span class="kash-status" [class.kash-status-on]="ingreso.activo">{{ ingreso.activo ? 'Activo' : 'Pausado' }}</span>
                                 </td>
                                 <td class="text-right whitespace-nowrap">
-                                    <span class="font-semibold text-green-500">+ {{ ingreso.importe | hideAmount:'currency' }}</span>
+                                    @if (ingreso.interesAnual != null) {
+                                        <span class="font-semibold text-green-500" pTooltip="Cuenta remunerada: se calcula sobre el saldo en cada ejecución">{{ ingreso.interesAnual | number: '1.0-2' }} % TAE</span>
+                                    } @else {
+                                        <span class="font-semibold text-green-500">+ {{ ingreso.importe | hideAmount:'currency' }}</span>
+                                    }
                                 </td>
                                 <td class="text-right">
                                     <div class="kash-row-actions">
@@ -174,7 +179,11 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                                             <div class="text-xs text-500 truncate">{{ ingreso.frecuencia | titlecase }} · próxima {{ ingreso.fechaEjecucion | date: 'd MMM' }}@if (!ingreso.activo) { · pausado }</div>
                                         </div>
                                         <div class="flex items-center gap-1">
-                                            <span class="font-semibold text-green-500 whitespace-nowrap">+ {{ ingreso.importe | hideAmount:'currency' }}</span>
+                                            @if (ingreso.interesAnual != null) {
+                                                <span class="font-semibold text-green-500 whitespace-nowrap">{{ ingreso.interesAnual | number: '1.0-2' }} % TAE</span>
+                                            } @else {
+                                                <span class="font-semibold text-green-500 whitespace-nowrap">+ {{ ingreso.importe | hideAmount:'currency' }}</span>
+                                            }
                                             <p-button icon="pi pi-trash" severity="danger" [text]="true" [rounded]="true" size="small" ariaLabel="Eliminar" (click)="$event.stopPropagation(); deleteIngreso(ingreso)" />
                                         </div>
                                     </div>
@@ -254,8 +263,19 @@ export class IngresosProgramadosListPage extends BasePageComponent {
     ingresoDialog: boolean = false;
     currentIngreso: Partial<IngresoProgramado> | null = null;
 
+    private readonly route = inject(ActivatedRoute);
+    private readonly router = inject(Router);
+
     constructor() {
         super();
+        // Desde Cuentas → "Remunerar": abre el alta ya preparada como cuenta remunerada.
+        const q = this.route.snapshot.queryParamMap;
+        const cuentaId = q.get('remunerar');
+        if (cuentaId) {
+            this.currentIngreso = { cuentaId, cuentaNombre: q.get('cuenta') ?? '', conceptoNombre: 'Intereses', categoriaNombre: 'Intereses', interesAnual: null };
+            this.ingresoDialog = true;
+            this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
+        }
         this.searchSubject.pipe(debounceTime(500), distinctUntilChanged()).subscribe((searchValue) => {
             this.searchTerm = searchValue;
             this.pageNumber = 1;

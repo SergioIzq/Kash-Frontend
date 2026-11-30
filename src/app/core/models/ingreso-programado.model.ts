@@ -3,6 +3,8 @@ export type Frecuencia = 'DIARIO' | 'SEMANAL' | 'MENSUAL' | 'ANUAL';
 export interface IngresoProgramado {
     id: string;
     importe: number;
+    /** Cuenta remunerada: % anual sobre el saldo de la cuenta; el importe se calcula en cada ejecución. */
+    interesAnual?: number | null;
     frecuencia: Frecuencia;
     fechaEjecucion: string;
     activo: boolean;
@@ -25,6 +27,7 @@ export interface IngresoProgramado {
 
 export interface IngresoProgramadoCreate {
     importe: number;
+    interesAnual?: number | null;
     frecuencia: Frecuencia;
     fechaEjecucion: string;
     activo: boolean;

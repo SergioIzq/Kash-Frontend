@@ -13,6 +13,9 @@ import { TooltipModule } from 'primeng/tooltip';
 import { MessageService } from 'primeng/api';
 import { DrawerModule } from 'primeng/drawer';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
+import { InputNumberModule } from 'primeng/inputnumber';
+import { firstValueFrom } from 'rxjs';
+import { CuentaService } from '@/core/services/api/cuenta.service';
 
 // Modelos
 import { IngresoProgramado } from '@/core/models/ingreso-programado.model';
@@ -50,6 +53,7 @@ interface IngresoProgramadoFormData extends Omit<Partial<IngresoProgramado>, 'fe
         DatePickerModule,
         AutoCompleteModule,
         ToggleSwitchModule,
+        InputNumberModule,
         TooltipModule
     ],
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -99,16 +103,50 @@ interface IngresoProgramadoFormData extends Omit<Partial<IngresoProgramado>, 'fe
                     }
                 </div>
 
+                <div class="col-span-12 field">
+                    <div class="flex items-center gap-2">
+                        <p-toggleswitch [(ngModel)]="remunerada" inputId="remunerada" />
+                        <label for="remunerada" class="text-sm font-medium text-gray-700 cursor-pointer">Cuenta remunerada: calcular el importe con un % sobre el saldo</label>
+                    </div>
+                </div>
+
                 <div class="col-span-12 md:col-span-6 field">
-                    <label for="importe" class="font-semibold text-gray-700 block mb-2">Importe *</label>
-                    <app-money-input
-                        inputId="importe"
-                        [(ngModel)]="formData.importe"
-                        inputClass="text-right font-bold text-xl text-green-600"
-                        placeholder="0,00 €"
-                    />
-                    @if (submitted() && !formData.importe) {
-                        <small class="text-red-500 block mt-1">Requerido.</small>
+                    @if (remunerada) {
+                        <label for="interesAnual" class="font-semibold text-gray-700 block mb-2">Interés anual (TAE) *</label>
+                        <p-inputnumber
+                            inputId="interesAnual"
+                            [(ngModel)]="interesAnual"
+                            suffix=" %"
+                            [minFractionDigits]="0"
+                            [maxFractionDigits]="2"
+                            [min]="0"
+                            [max]="100"
+                            locale="es-ES"
+                            placeholder="Ej. 2,25 %"
+                            inputStyleClass="text-right font-bold text-xl text-green-600 w-full"
+                            styleClass="w-full"
+                        />
+                        @if (submitted() && !interesValido()) {
+                            <small class="text-red-500 block mt-1">Entre 0 y 100 %.</small>
+                        } @else if (estimacion(); as e) {
+                            <small class="text-green-700 block mt-1">
+                                ≈ <strong>{{ e.importe | currency: 'EUR' : 'symbol' : '1.2-2' : 'es-ES' }}{{ e.periodo }}</strong>
+                                con el saldo actual ({{ e.saldo | currency: 'EUR' : 'symbol' : '1.0-2' : 'es-ES' }}).
+                            </small>
+                        } @else {
+                            <small class="text-gray-500 block mt-1">En cada ejecución se abona este % sobre el saldo de la cuenta, repartido según la frecuencia (mensual = TAE ÷ 12).</small>
+                        }
+                    } @else {
+                        <label for="importe" class="font-semibold text-gray-700 block mb-2">Importe *</label>
+                        <app-money-input
+                            inputId="importe"
+                            [(ngModel)]="formData.importe"
+                            inputClass="text-right font-bold text-xl text-green-600"
+                            placeholder="0,00 €"
+                        />
+                        @if (submitted() && !formData.importe) {
+                            <small class="text-red-500 block mt-1">Requerido.</small>
+                        }
                     }
                 </div>
 
@@ -334,6 +372,33 @@ export class IngresoProgramadoFormModalComponent {
     // Inicializamos con un Date para que el datepicker no falle
     formData: IngresoProgramadoFormData = { activo: true, fechaEjecucion: new Date() };
 
+    /** Cuenta remunerada: el importe lo calcula el backend con este % sobre el saldo de la cuenta. */
+    remunerada = false;
+    interesAnual: number | null = null;
+    private cuentaService = inject(CuentaService);
+    /** Saldo actual de la cuenta elegida, para estimar el interés de cada abono. */
+    saldoCuenta = signal<number | null>(null);
+
+    private cargarSaldo(cuentaId: string | null | undefined): void {
+        this.saldoCuenta.set(null);
+        if (!cuentaId) return;
+        firstValueFrom(this.cuentaService.getById(cuentaId))
+            .then((c) => this.selectedCuenta?.id === cuentaId && this.saldoCuenta.set(c?.saldo ?? null))
+            .catch(() => undefined);
+    }
+
+    /** Mismo cálculo que el backend (IngresoProgramado.CalcularInteres): saldo × TAE ÷ 100 ÷ abonos al año. */
+    estimacion(): { importe: number; periodo: string; saldo: number } | null {
+        const saldo = this.saldoCuenta();
+        if (saldo == null || !this.interesValido()) return null;
+        const [abonos, periodo] = ({ DIARIO: [365, '/día'], SEMANAL: [52, '/semana'], ANUAL: [1, '/año'] } as Record<string, [number, string]>)[String(this.formData.frecuencia ?? '').toUpperCase()] ?? [12, '/mes'];
+        return { importe: saldo > 0 ? Math.round(((saldo * this.interesAnual!) / 100 / abonos) * 100) / 100 : 0, periodo, saldo };
+    }
+
+    interesValido(): boolean {
+        return this.interesAnual != null && this.interesAnual > 0 && this.interesAnual <= 100;
+    }
+
     // Opciones estáticas
     frecuencias = [
         { label: 'Diario', value: 'DIARIO' },
@@ -403,6 +468,8 @@ export class IngresoProgramadoFormModalComponent {
             this.selectedPersona = data.personaId && data.personaNombre ? { id: data.personaId, nombre: data.personaNombre } : null;
             this.selectedCuenta = data.cuentaId && data.cuentaNombre ? { id: data.cuentaId, nombre: data.cuentaNombre } : null;
             this.selectedFormaPago = data.formaPagoId && data.formaPagoNombre ? { id: data.formaPagoId, nombre: data.formaPagoNombre } : null;
+            this.remunerada = data.interesAnual != null;
+            this.interesAnual = data.interesAnual ?? null;
         } else {
             this.isEditMode.set(false);
             this.formData = {
@@ -418,7 +485,28 @@ export class IngresoProgramadoFormModalComponent {
             this.selectedPersona = null;
             this.selectedCuenta = null;
             this.selectedFormaPago = null;
+            this.remunerada = false;
+            this.interesAnual = null;
+
+            // Alta precargada (p. ej. "Remunerar" desde Cuentas): cuenta, concepto y categoría sugeridos.
+            if (data) {
+                if (data.cuentaId && data.cuentaNombre) {
+                    this.selectedCuenta = { id: data.cuentaId, nombre: data.cuentaNombre };
+                    this.formData.cuentaId = data.cuentaId;
+                    this.formData.cuentaNombre = data.cuentaNombre;
+                }
+                if (data.conceptoNombre) {
+                    this.selectedConcepto = { id: data.conceptoId ?? '', nombre: data.conceptoNombre };
+                    this.formData.conceptoNombre = data.conceptoNombre;
+                }
+                if (data.categoriaNombre) {
+                    this.selectedCategoria = { id: data.categoriaId ?? '', nombre: data.categoriaNombre };
+                    this.formData.categoriaNombre = data.categoriaNombre;
+                }
+                this.remunerada = data.interesAnual !== undefined;
+            }
         }
+        this.cargarSaldo(this.selectedCuenta?.id);
         this.submitted.set(false);
         this.newConceptoMessage.set('');
         this.newCategoriaMessage.set('');
@@ -562,6 +650,7 @@ export class IngresoProgramadoFormModalComponent {
         this.skipNextCuentaBlur = true;
         this.formData.cuentaId = event.id; this.formData.cuentaNombre = event.nombre;
         this.newCuentaMessage.set('');
+        this.cargarSaldo(event.id);
     }
 
     onCuentaBlur() {
@@ -571,6 +660,7 @@ export class IngresoProgramadoFormModalComponent {
                 const nombre = (this.selectedCuenta as string).trim();
                 if (!this.filteredCuentas().some(c => c.nombre.toLowerCase() === nombre.toLowerCase())) {
                     this.selectedCuenta = { id: '', nombre };
+                    this.saldoCuenta.set(null);
                     this.formData.cuentaId = undefined;
                     this.formData.cuentaNombre = nombre;
                     this.newCuentaMessage.set(`Se creará la cuenta "${nombre}" automáticamente al guardar.`);
@@ -604,7 +694,7 @@ export class IngresoProgramadoFormModalComponent {
 
     onConceptoClear() { this.selectedConcepto = null; this.formData.conceptoId = undefined; this.newConceptoMessage.set(''); }
     onCategoriaClear() { this.selectedCategoria = null; this.formData.categoriaId = undefined; this.newCategoriaMessage.set(''); }
-    onCuentaClear() { this.selectedCuenta = null; this.formData.cuentaId = undefined; this.newCuentaMessage.set(''); }
+    onCuentaClear() { this.selectedCuenta = null; this.formData.cuentaId = undefined; this.newCuentaMessage.set(''); this.saldoCuenta.set(null); }
 
     getConceptoPlaceholder(): string {
         return this.selectedCategoria ? `Buscar en ${this.selectedCategoria.nombre}...` : 'Buscar concepto...';
@@ -613,7 +703,8 @@ export class IngresoProgramadoFormModalComponent {
     onSave() {
         this.submitted.set(true);
 
-        if (!this.selectedConcepto || !this.formData.importe || !this.formData.frecuencia ||
+        const importeOk = this.remunerada ? this.interesValido() : !!this.formData.importe;
+        if (!this.selectedConcepto || !importeOk || !this.formData.frecuencia ||
             !this.selectedCuenta || !this.selectedFormaPago || !this.formData.fechaEjecucion) {
             this.messageService.add({ severity: 'warn', summary: 'Incompleto', detail: 'Revise los campos requeridos (*)' });
             return;
@@ -644,6 +735,9 @@ export class IngresoProgramadoFormModalComponent {
             formaPagoId: this.selectedFormaPago.id || '00000000-0000-0000-0000-000000000000',
             formaPagoNombre: this.selectedFormaPago.nombre,
             descripcion: this.formData.descripcion || null,
+            // Remunerada: el importe real lo calcula el backend en cada ejecución.
+            importe: this.remunerada ? 0 : this.formData.importe,
+            interesAnual: this.remunerada ? this.interesAnual : null,
 
 
             // Conversión inversa: Date object -> String (ISO completo) para el backend

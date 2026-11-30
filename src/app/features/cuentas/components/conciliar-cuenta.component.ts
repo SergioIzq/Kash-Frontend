@@ -88,6 +88,8 @@ export class ConciliarCuentaComponent {
 
     readonly visible = model(false);
     readonly cuenta = input<Cuenta | null>(null);
+    /** Saldo real del banco si llega por la conexión bancaria; si no, el usuario lo escribe. */
+    readonly saldoBancoInicial = input<number | null>(null);
     /** Se emite tras crear un ajuste, para que la página recargue los saldos. */
     readonly ajustada = output<void>();
 
@@ -105,7 +107,7 @@ export class ConciliarCuentaComponent {
         effect(() => {
             const c = this.cuenta();
             if (this.visible() && c) {
-                this.saldoBanco.set(null);
+                this.saldoBanco.set(this.saldoBancoInicial());
                 this.cargarMovimientos(c.id);
             }
         });

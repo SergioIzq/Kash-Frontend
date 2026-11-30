@@ -27,11 +27,11 @@ import { DividerModule } from 'primeng/divider';
                                     <i class="pi pi-file-pdf text-3xl text-red-500 mr-2"></i>
                                     Guía de Usuario
                                 </h4>
-                                <small class="text-600">Manual completo de la aplicación</small>
+                                <small class="text-600">Guía resumida de la aplicación</small>
                             </div>
                         </div>
                     </ng-template>
-                    <p class="line-height-3 mt-0 mb-3">Descarga el manual completo con instrucciones detalladas sobre todas las funcionalidades de Kash.</p>
+                    <p class="line-height-3 mt-0 mb-3">Descarga la guía resumida: lo esencial de cada parte de Kash en unas pocas páginas.</p>
                     <ng-template pTemplate="footer">
                         <div class="flex flex-wrap gap-2">
                             <p-button label="Descargar PDF" icon="pi pi-download" severity="success" (onClick)="descargarGuia()"> </p-button>
@@ -55,27 +55,27 @@ import { DividerModule } from 'primeng/divider';
                     <ul class="list-none p-0 m-0">
                         <li class="flex align-items-center gap-2 mb-3">
                             <i class="pi pi-check-circle text-green-500"></i>
-                            <span>Introducción y primeros pasos</span>
+                            <span>Empezar en 5 minutos</span>
                         </li>
                         <li class="flex align-items-center gap-2 mb-3">
                             <i class="pi pi-check-circle text-green-500"></i>
-                            <span>Panel de control (Dashboard)</span>
+                            <span>El dashboard y sus métricas</span>
                         </li>
                         <li class="flex align-items-center gap-2 mb-3">
                             <i class="pi pi-check-circle text-green-500"></i>
-                            <span>Configuración inicial</span>
+                            <span>Registrar gastos, ingresos y traspasos</span>
                         </li>
                         <li class="flex align-items-center gap-2 mb-3">
                             <i class="pi pi-check-circle text-green-500"></i>
-                            <span>Gestión de contactos</span>
+                            <span>Importar extractos y reglas de categorización</span>
                         </li>
                         <li class="flex align-items-center gap-2 mb-3">
                             <i class="pi pi-check-circle text-green-500"></i>
-                            <span>Operaciones financieras</span>
+                            <span>Presupuestos, objetivos, informes e inversiones</span>
                         </li>
                         <li class="flex align-items-center gap-2 mb-2">
                             <i class="pi pi-check-circle text-green-500"></i>
-                            <span>Automatización y programación</span>
+                            <span>Automatización, buenas prácticas y preguntas frecuentes</span>
                         </li>
                     </ul>
                 </p-card>

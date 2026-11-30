@@ -1,0 +1,214 @@
+import { ChangeDetectionStrategy, Component, inject, output, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
+import { ButtonModule } from 'primeng/button';
+import { SelectModule } from 'primeng/select';
+import { DialogModule } from 'primeng/dialog';
+import { TooltipModule } from 'primeng/tooltip';
+import { ConfirmationService, MessageService } from 'primeng/api';
+import { firstValueFrom } from 'rxjs';
+import { BancaService, BancoDisponible, ConexionBancaria, ConfiguracionBanca, CuentaBancaria } from '@/core/services/api/banca.service';
+import { CuentaService } from '@/core/services/api/cuenta.service';
+import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
+
+/** Diferencia a partir de la cual el saldo de Kash y el del banco "no cuadran". */
+const TOLERANCIA = 0.01;
+
+/** Cuentas: bancos conectados por open banking, saldo real frente al de Kash y alta de nuevas conexiones. */
+@Component({
+    selector: 'app-bancos-conectados',
+    standalone: true,
+    imports: [CommonModule, FormsModule, RouterModule, ButtonModule, SelectModule, DialogModule, TooltipModule, HideAmountPipe],
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `
+        <div class="kash-bancos mb-4">
+            <div class="flex items-center justify-between gap-2 mb-3">
+                <h5 class="m-0 font-semibold text-lg flex items-center gap-2"><i class="pi pi-building-columns text-primary"></i> Bancos conectados</h5>
+                @if (config()?.configurada) {
+                    <p-button label="Conectar banco" icon="pi pi-link" size="small" (onClick)="abrirDialogo()" />
+                }
+            </div>
+
+            @if (cargando()) {
+                <span class="text-500 text-sm">Cargando…</span>
+            } @else if (!config()?.configurada) {
+                <div class="text-sm text-600 flex flex-wrap items-center gap-2">
+                    Lee el saldo y los movimientos de tu banco automáticamente.
+                    <a routerLink="/auth/my-profile" class="text-primary font-medium">Configúralo en Mi perfil →</a>
+                </div>
+            } @else if (!conexiones().length) {
+                <div class="text-sm text-600">Aún no has conectado ningún banco.</div>
+            } @else {
+                @for (c of conexiones(); track c.id) {
+                    <div class="kash-banco">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <strong>{{ c.banco }}</strong>
+                                <span class="kash-estado" [attr.data-estado]="c.estado">{{ textoEstado(c) }}</span>
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <span class="text-xs text-500 mr-2">
+                                    @if (c.ultimaSincronizacion) { Actualizado {{ c.ultimaSincronizacion | date: 'd MMM, HH:mm' }} }
+                                </span>
+                                @if (c.estado === 'caduca_pronto' || c.estado === 'caducada') {
+                                    <p-button label="Renovar permiso" icon="pi pi-refresh" size="small" [outlined]="true" (onClick)="conectar(c.banco)" />
+                                } @else {
+                                    <p-button icon="pi pi-sync" severity="secondary" [text]="true" [rounded]="true" size="small" ariaLabel="Sincronizar ahora" pTooltip="Sincronizar ahora" [loading]="sincronizando() === c.id" (onClick)="sincronizar(c)" />
+                                }
+                                <p-button icon="pi pi-times" severity="secondary" [text]="true" [rounded]="true" size="small" ariaLabel="Desconectar banco" pTooltip="Desconectar" (onClick)="desconectar(c)" />
+                            </div>
+                        </div>
+                        @if (c.error) {
+                            <small class="text-red-500 block mt-1">{{ c.error }}</small>
+                        }
+
+                        @for (cb of c.cuentas; track cb.cuentaBancoId) {
+                            <div class="kash-banco-cuenta">
+                                <div class="min-w-0">
+                                    <div class="font-medium truncate">{{ cb.nombre }}</div>
+                                    <div class="text-xs text-500">{{ cb.ibanEnmascarado }}</div>
+                                </div>
+                                <div class="text-right">
+                                    <div class="text-xs text-500">Banco</div>
+                                    <div class="font-semibold">{{ cb.saldoBanco | hideAmount: 'currency' }}</div>
+                                </div>
+                                <div>
+                                    <p-select [options]="cuentasKash()" optionLabel="nombre" optionValue="id" [ngModel]="cb.cuentaKashId" (ngModelChange)="vincular(cb, $event)" [showClear]="true" placeholder="Vincular con…" styleClass="w-full" appendTo="body" size="small" />
+                                </div>
+                                <div class="text-right">
+                                    @if (cb.cuentaKashId && cb.saldoKash != null && cb.saldoBanco != null) {
+                                        @if (cuadra(cb)) {
+                                            <span class="kash-dash-ok text-sm justify-end"><i class="pi pi-check-circle"></i> Cuadra</span>
+                                        } @else {
+                                            <button type="button" class="kash-descuadre" (click)="conciliar.emit({ cuentaKashId: cb.cuentaKashId, saldoBanco: cb.saldoBanco })" pTooltip="Revisar y ajustar en Kash">
+                                                {{ cb.saldoBanco - cb.saldoKash > 0 ? '+' : '' }}{{ cb.saldoBanco - cb.saldoKash | hideAmount: 'currency' }}
+                                            </button>
+                                        }
+                                    } @else if (!cb.cuentaKashId) {
+                                        <span class="text-xs text-500">Sin vincular: sus movimientos no se importan</span>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+                <a routerLink="/movimientos/banco" class="text-primary text-sm font-medium inline-flex items-center gap-1 mt-1"><i class="pi pi-inbox"></i> Revisar movimientos nuevos del banco</a>
+            }
+        </div>
+
+        <p-dialog header="Conectar banco" [visible]="dialogo()" (visibleChange)="dialogo.set($event)" [modal]="true" [style]="{ width: '28rem', maxWidth: '95vw' }">
+            <p class="text-sm text-600 mt-0">Te llevaremos a la web de tu banco para que autorices el acceso de <strong>solo lectura</strong>. Después volverás a Kash.</p>
+            <p-select [options]="bancos()" optionLabel="nombre" optionValue="nombre" [(ngModel)]="bancoElegido" [filter]="true" filterBy="nombre" placeholder="Elige tu banco" styleClass="w-full" appendTo="body" [loading]="cargandoBancos()" />
+            <ng-template #footer>
+                <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="dialogo.set(false)" />
+                <p-button label="Ir al banco" icon="pi pi-external-link" [disabled]="!bancoElegido" [loading]="redirigiendo()" (onClick)="conectar(bancoElegido!)" />
+            </ng-template>
+        </p-dialog>
+    `
+})
+export class BancosConectadosComponent {
+    private readonly banca = inject(BancaService);
+    private readonly cuentaService = inject(CuentaService);
+    private readonly messages = inject(MessageService);
+    private readonly confirmation = inject(ConfirmationService);
+
+    /** Abre la conciliación de la cuenta de Kash con el saldo del banco ya relleno. */
+    readonly conciliar = output<{ cuentaKashId: string; saldoBanco: number }>();
+
+    config = signal<ConfiguracionBanca | null>(null);
+    conexiones = signal<ConexionBancaria[]>([]);
+    cuentasKash = signal<{ id: string; nombre: string }[]>([]);
+    cargando = signal(true);
+    sincronizando = signal<string | null>(null);
+
+    dialogo = signal(false);
+    bancos = signal<BancoDisponible[]>([]);
+    cargandoBancos = signal(false);
+    redirigiendo = signal(false);
+    bancoElegido: string | null = null;
+
+    constructor() {
+        this.cargar();
+    }
+
+    async cargar(): Promise<void> {
+        try {
+            const config = await this.banca.configuracion();
+            this.config.set(config);
+            if (config.configurada) {
+                const [conexiones, cuentas] = await Promise.all([this.banca.conexiones(), firstValueFrom(this.cuentaService.getCuentas(1, 1000))]);
+                this.conexiones.set(conexiones);
+                this.cuentasKash.set((cuentas.items ?? []).map((c) => ({ id: c.id, nombre: c.nombre })));
+            }
+        } catch {
+            // Backend sin estos endpoints todavía: la sección se queda en su estado inicial.
+        } finally {
+            this.cargando.set(false);
+        }
+    }
+
+    textoEstado(c: ConexionBancaria): string {
+        const dias = Math.max(0, Math.ceil((new Date(c.validaHasta).getTime() - Date.now()) / 86_400_000));
+        return { activa: 'Activa', caduca_pronto: `Caduca en ${dias} días`, caducada: 'Permiso caducado', error: 'Error al sincronizar' }[c.estado];
+    }
+
+    cuadra(cb: CuentaBancaria): boolean {
+        return Math.abs((cb.saldoBanco ?? 0) - (cb.saldoKash ?? 0)) < TOLERANCIA;
+    }
+
+    abrirDialogo(): void {
+        this.dialogo.set(true);
+        if (this.bancos().length) return;
+        this.cargandoBancos.set(true);
+        this.banca
+            .bancos('ES')
+            .then((b) => this.bancos.set(b))
+            .catch(() => undefined)
+            .finally(() => this.cargandoBancos.set(false));
+    }
+
+    /** Pide al backend la URL de autorización del banco y sale de Kash hacia ella; se vuelve a /cuentas/banco/retorno. */
+    async conectar(banco: string): Promise<void> {
+        this.redirigiendo.set(true);
+        try {
+            const { urlAutorizacion } = await this.banca.iniciarConexion(banco, 'ES');
+            window.location.href = urlAutorizacion;
+        } catch {
+            this.redirigiendo.set(false);
+        }
+    }
+
+    async sincronizar(c: ConexionBancaria): Promise<void> {
+        this.sincronizando.set(c.id);
+        try {
+            const { nuevos } = await this.banca.sincronizar(c.id);
+            this.messages.add({ severity: nuevos ? 'success' : 'info', summary: c.banco, detail: nuevos ? `${nuevos} movimiento(s) nuevo(s) para revisar` : 'No hay movimientos nuevos' });
+            this.conexiones.set(await this.banca.conexiones());
+        } catch {
+            // 429: sincronización reciente. El interceptor muestra el mensaje del backend.
+        } finally {
+            this.sincronizando.set(null);
+        }
+    }
+
+    async vincular(cb: CuentaBancaria, cuentaKashId: string | null): Promise<void> {
+        await this.banca.vincularCuenta(cb.cuentaBancoId, cuentaKashId ?? null);
+        this.conexiones.set(await this.banca.conexiones());
+    }
+
+    desconectar(c: ConexionBancaria): void {
+        this.confirmation.confirm({
+            header: `Desconectar ${c.banco}`,
+            message: 'Kash dejará de leer este banco y se borrarán sus movimientos pendientes de revisar. Los gastos e ingresos ya creados no se tocan.',
+            icon: 'pi pi-exclamation-triangle',
+            acceptLabel: 'Desconectar',
+            rejectLabel: 'Cancelar',
+            acceptButtonStyleClass: 'p-button-danger',
+            accept: async () => {
+                await this.banca.desconectar(c.id);
+                this.conexiones.update((lista) => lista.filter((x) => x.id !== c.id));
+            }
+        });
+    }
+}

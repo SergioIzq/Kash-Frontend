@@ -48,20 +48,26 @@ export class TicketLectorService {
     /** Las fotos del móvil pesan 3-10 MB: se reducen a JPEG de 2000 px. Los PDF y las imágenes pequeñas se envían tal cual. */
     private async reducirFoto(archivo: File): Promise<File> {
         if (!archivo.type.startsWith('image/') || archivo.size < 1_500_000) return archivo;
+        const url = URL.createObjectURL(archivo);
         try {
-            const imagen = await createImageBitmap(archivo);
-            const escala = Math.min(1, LADO_MAXIMO / Math.max(imagen.width, imagen.height));
+            // <img> y no createImageBitmap: el <img> aplica la orientación EXIF del móvil al dibujarlo;
+            // createImageBitmap la ignora en algunos navegadores (Safari iOS) y el ticket se guardaba girado.
+            const imagen = new Image();
+            imagen.src = url;
+            await imagen.decode();
+            const escala = Math.min(1, LADO_MAXIMO / Math.max(imagen.naturalWidth, imagen.naturalHeight));
             const lienzo = document.createElement('canvas');
-            lienzo.width = Math.round(imagen.width * escala);
-            lienzo.height = Math.round(imagen.height * escala);
+            lienzo.width = Math.round(imagen.naturalWidth * escala);
+            lienzo.height = Math.round(imagen.naturalHeight * escala);
             lienzo.getContext('2d')!.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
-            imagen.close();
             const blob = await new Promise<Blob | null>((resolver) => lienzo.toBlob(resolver, 'image/jpeg', CALIDAD_JPEG));
             if (!blob) return archivo;
             return new File([blob], archivo.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' });
         } catch {
             // Formato que el navegador no sabe decodificar (p. ej. HEIC en Chrome): se envía el original.
             return archivo;
+        } finally {
+            URL.revokeObjectURL(url);
         }
     }
 }

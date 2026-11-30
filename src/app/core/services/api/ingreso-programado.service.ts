@@ -8,6 +8,7 @@ import { PaginatedList, Result } from '@/core/models/common.model';
 
 export interface IngresoProgramadoCreate {
     importe: number;
+    interesAnual?: number | null;
     frecuencia: 'DIARIO' | 'SEMANAL' | 'MENSUAL' | 'ANUAL';
     descripcion?: string;
     fechaEjecucion: Date;

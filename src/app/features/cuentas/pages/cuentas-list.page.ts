@@ -1,4 +1,6 @@
 import { ConciliarCuentaComponent } from '../components/conciliar-cuenta.component';
+import { Router } from '@angular/router';
+import { BancosConectadosComponent } from '../components/bancos-conectados.component';
 import { TooltipModule } from 'primeng/tooltip';
 import { Component, inject, ChangeDetectionStrategy, ViewChild, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -24,7 +26,7 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
 @Component({
     selector: 'app-cuentas-list-page',
     standalone: true,
-    imports: [CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, DataViewModule, CuentaFormModalComponent, ConciliarCuentaComponent, TooltipModule, BasePageTemplateComponent, HelpGlossaryComponent, HideAmountPipe],
+    imports: [CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, DataViewModule, CuentaFormModalComponent, ConciliarCuentaComponent, BancosConectadosComponent, TooltipModule, BasePageTemplateComponent, HelpGlossaryComponent, HideAmountPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     styles: [`
         /* Toolbar responsive en móvil */
@@ -60,6 +62,8 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
                             <p-button icon="pi pi-refresh" severity="secondary" outlined (onClick)="refreshTable()" pTooltip="Actualizar" />
                         </ng-template>
                     </p-toolbar>
+
+                    <app-bancos-conectados #bancos (conciliar)="conciliarDesdeBanco($event)" />
 
                     @if (!layout.isMobileView()) {
                     <p-table
@@ -116,6 +120,7 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
                                 </td>
                                 <td>
                                     <p-button icon="pi pi-check-square" class="mr-2" severity="secondary" [rounded]="true" [outlined]="true" (click)="abrirConciliacion(cuenta)" pTooltip="Conciliar con el banco" />
+                                    <p-button icon="pi pi-percentage" class="mr-2" severity="secondary" [rounded]="true" [outlined]="true" (click)="remunerar(cuenta)" pTooltip="Cuenta remunerada: abonar intereses cada mes" />
                                     <p-button icon="pi pi-pencil" class="mr-2" [rounded]="true" [outlined]="true" (click)="editCuenta(cuenta)" />
                                     <p-button icon="pi pi-trash" severity="danger" [rounded]="true" [outlined]="true" (click)="deleteCuenta(cuenta)" />
                                 </td>
@@ -185,6 +190,7 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
 
                                         <div class="flex justify-end gap-2 pt-3">
                                             <p-button icon="pi pi-check-square" label="Conciliar" severity="secondary" [outlined]="true" size="small" (click)="abrirConciliacion(cuenta)" />
+                                            <p-button icon="pi pi-percentage" label="Remunerar" severity="secondary" [outlined]="true" size="small" (click)="remunerar(cuenta)" />
                                             <p-button icon="pi pi-pencil" label="Editar" severity="secondary" [outlined]="true" size="small" (click)="editCuenta(cuenta)" />
                                             <p-button icon="pi pi-trash" label="Eliminar" severity="danger" [outlined]="true" size="small" (click)="deleteCuenta(cuenta)" />
                                         </div>
@@ -204,7 +210,7 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
                     </p-dataView>
                     }
 
-                    <app-conciliar-cuenta [visible]="conciliacionVisible()" (visibleChange)="conciliacionVisible.set($event)" [cuenta]="cuentaAConciliar()" (ajustada)="reloadCuentas()" />
+                    <app-conciliar-cuenta [visible]="conciliacionVisible()" (visibleChange)="conciliacionVisible.set($event)" [cuenta]="cuentaAConciliar()" [saldoBancoInicial]="saldoBancoConciliar()" (ajustada)="reloadCuentas(); bancos.cargar()" />
 
                     <app-cuenta-form-modal [visible]="cuentaDialog" [cuenta]="currentCuenta" (visibleChange)="cuentaDialog = $event" (save)="onSaveCuenta($event)" (cancel)="hideDialog()" />
                 </div>
@@ -348,9 +354,25 @@ export class CuentasListPage extends BasePageComponent {
     conciliacionVisible = signal(false);
     cuentaAConciliar = signal<Cuenta | null>(null);
 
-    abrirConciliacion(cuenta: Cuenta) {
+    private readonly router = inject(Router);
+
+    /** Abre el alta de un ingreso programado ya preparado como cuenta remunerada de esta cuenta. */
+    remunerar(cuenta: Cuenta): void {
+        this.router.navigate(['/ingresos-programados'], { queryParams: { remunerar: cuenta.id, cuenta: cuenta.nombre } });
+    }
+
+    saldoBancoConciliar = signal<number | null>(null);
+
+    abrirConciliacion(cuenta: Cuenta, saldoBanco: number | null = null) {
+        this.saldoBancoConciliar.set(saldoBanco);
         this.cuentaAConciliar.set(cuenta);
         this.conciliacionVisible.set(true);
+    }
+
+    /** Desde "Bancos conectados": abre la conciliación con el saldo real del banco ya puesto. */
+    conciliarDesdeBanco(e: { cuentaKashId: string; saldoBanco: number }) {
+        const cuenta = this.cuentaStore.cuentas().find((c) => c.id === e.cuentaKashId);
+        if (cuenta) this.abrirConciliacion(cuenta, e.saldoBanco);
     }
 
     editCuenta(cuenta: Cuenta) {

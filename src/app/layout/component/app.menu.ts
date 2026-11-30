@@ -56,6 +56,11 @@ export class AppMenu {
                         routerLink: ['/compartidos']
                     },
                     {
+                        label: 'Nuevos del banco',
+                        icon: 'pi pi-fw pi-inbox',
+                        routerLink: ['/movimientos/banco']
+                    },
+                    {
                         label: 'Importar extracto',
                         icon: 'pi pi-fw pi-upload',
                         routerLink: ['/movimientos']
