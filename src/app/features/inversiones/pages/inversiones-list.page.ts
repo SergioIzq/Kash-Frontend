@@ -429,11 +429,12 @@ import { PortfolioLiveChartComponent } from '../components/portfolio-live-chart.
                         [loading]="store.loading()"
                         [loadingIcon]="'none'"
                         [rowHover]="true"
-                        [sortField]="'gananciaPorcentaje'"
+                        [sortField]="'fechaCompra'"
                         [sortOrder]="-1"
                         [tableStyle]="{ 'min-width': '60rem' }"
                         styleClass="p-datatable-sm"
                         dataKey="id"
+                        [rowTrackBy]="trackPorId"
                     >
                         <ng-template #header>
                             <tr>
@@ -441,6 +442,9 @@ import { PortfolioLiveChartComponent } from '../components/portfolio-live-chart.
                                     Activo <p-sortIcon field="nombre" />
                                 </th>
                                 <th style="min-width:8rem">Tipo</th>
+                                <th pSortableColumn="fechaCompra" style="min-width:9rem">
+                                    Fecha compra <p-sortIcon field="fechaCompra" />
+                                </th>
                                 <th pSortableColumn="cantidad" style="min-width:8rem">
                                     Cantidad <p-sortIcon field="cantidad" />
                                 </th>
@@ -491,6 +495,15 @@ import { PortfolioLiveChartComponent } from '../components/portfolio-live-chart.
                                         [value]="tipoLabel(pos.tipo)"
                                         [style]="{ background: tipoColor(pos.tipo) + '20', color: tipoColor(pos.tipo), border: '1px solid ' + tipoColor(pos.tipo) + '40' }"
                                     />
+                                </td>
+
+                                <!-- Fecha de compra -->
+                                <td>
+                                    @if (pos.fechaCompra) {
+                                        {{ pos.fechaCompra | date: 'dd/MM/yyyy' }}
+                                    } @else {
+                                        <span class="text-400">—</span>
+                                    }
                                 </td>
 
                                 <!-- Cantidad -->
@@ -589,6 +602,7 @@ import { PortfolioLiveChartComponent } from '../components/portfolio-live-chart.
                             <tr *ngFor="let i of [1,2,3,4,5]">
                                 <td style="padding:1rem"><p-skeleton /></td>
                                 <td><p-skeleton width="5rem"/></td>
+                                <td><p-skeleton width="5rem"/></td>
                                 <td><p-skeleton width="4rem"/></td>
                                 <td><p-skeleton width="6rem"/></td>
                                 <td><p-skeleton width="6rem"/></td>
@@ -601,7 +615,7 @@ import { PortfolioLiveChartComponent } from '../components/portfolio-live-chart.
 
                         <ng-template #emptymessage>
                             <tr>
-                                <td colspan="9" style="padding: 2rem">
+                                <td colspan="10" style="padding: 2rem">
                                     <div class="text-center py-8">
                                         <i class="pi pi-chart-line text-500 text-5xl mb-3 block"></i>
                                         <p class="text-900 font-semibold text-xl mb-2">Sin posiciones</p>
@@ -618,6 +632,8 @@ import { PortfolioLiveChartComponent } from '../components/portfolio-live-chart.
                         styleClass="kash-mobile-dataview"
                         [value]="posiciones()"
                         [loading]="store.loading()"
+                        sortField="fechaCompra"
+                        [sortOrder]="-1"
                     >
 
                         <ng-template #list let-posiciones>
@@ -646,6 +662,10 @@ import { PortfolioLiveChartComponent } from '../components/portfolio-live-chart.
                                         </div>
 
                                         <div class="grid grid-cols-2 gap-3 pt-3 text-sm">
+                                            <div>
+                                                <div class="text-500 mb-1">Fecha compra</div>
+                                                <div class="font-medium">{{ pos.fechaCompra ? (pos.fechaCompra | date: 'dd/MM/yyyy') : '—' }}</div>
+                                            </div>
                                             <div>
                                                 <div class="text-500 mb-1">Cantidad</div>
                                                 <div class="font-medium">{{ pos.cantidad | number: '1.0-8' }}</div>
@@ -822,6 +842,16 @@ import { PortfolioLiveChartComponent } from '../components/portfolio-live-chart.
                 </div>
 
                 <div class="help-row">
+                    <div class="help-icon-wrap" style="background:#6366f110">
+                        <i class="pi pi-calendar" style="color:#6366f1"></i>
+                    </div>
+                    <div>
+                        <div class="help-term">Fecha compra</div>
+                        <div class="help-def">Día en que realizaste la inversión. Puedes ordenar la tabla por esta columna.</div>
+                    </div>
+                </div>
+
+                <div class="help-row">
                     <div class="help-icon-wrap" style="background:#64748b10">
                         <i class="pi pi-hashtag" style="color:#64748b"></i>
                     </div>
@@ -910,6 +940,9 @@ import { PortfolioLiveChartComponent } from '../components/portfolio-live-chart.
                         <div class="help-def">
                             Cambia el rango temporal de la gráfica. El número y el porcentaje encima de la gráfica reflejan
                             la ganancia/pérdida <em>dentro de ese período concreto</em>, no el P&amp;L total acumulado desde la compra.
+                            El dinero que aportaste con compras dentro del período se descuenta: la línea de la gráfica sube con cada
+                            compra, pero eso no cuenta como ganancia. El porcentaje se calcula sobre el capital medio invertido en el período
+                            (método Modified Dietz, el que usan los brókers).
                             <ul class="mt-1 mb-0 pl-3">
                                 <li><strong>1D</strong> — desde el cierre oficial de ayer hasta ahora. Intervalos de 5 minutos.</li>
                                 <li><strong>1 sem</strong> — últimos 5 días de mercado. Intervalos diarios.</li>
@@ -1034,13 +1067,16 @@ export class InversionesListPage extends BasePageComponent implements OnInit, On
         return Object.entries(counts).sort(([, a], [, b]) => b - a)[0]?.[0] ?? '';
     });
 
-    /** Cambio del período elegido usando el valor EN VIVO (no el último cierre del histórico). */
+    /**
+     * Ganancia del período elegido con el valor EN VIVO. Descuenta lo aportado en compras dentro del período,
+     * que es dinero tuyo y no rentabilidad.
+     */
     cambioPeriodo = computed(() => {
         const cd = this.store.chartData();
         if (!cd?.labels.length) return null;
-        const inicio = cd.rendimiento.valorInicio;
-        const abs = this.resumen().valorTotal - inicio;
-        return { abs, pct: inicio > 0 ? (abs / inicio) * 100 : 0, label: cd.rendimiento.label };
+        const { valorInicio, aportaciones, baseCalculo, label } = cd.rendimiento;
+        const abs = this.resumen().valorTotal - valorInicio - aportaciones;
+        return { abs, pct: baseCalculo > 0 ? (abs / baseCalculo) * 100 : 0, label };
     });
 
     /** Valor mostrado en grande: se desliza hasta el nuevo valor en lugar de saltar. */
@@ -1072,11 +1108,51 @@ export class InversionesListPage extends BasePageComponent implements OnInit, On
         untracked(() => this.store.selectPeriodoAndLoadChart(this.store.selectedPeriodo()));
     });
 
-    // ── Chart computed ───────────────────────────────────────────────────
+    /** Las filas se identifican por id: así un precio nuevo actualiza la fila en sitio en vez de recrear toda la tabla. */
+    readonly trackPorId = (_: number, pos: InversionConPrecio) => pos.id;
+
+    /**
+     * Copia de las posiciones para los gráficos donut y de barras. p-chart destruye y redibuja el gráfico
+     * con cada cambio de datos, así que no puede seguir cada tick del WebSocket: se refresca al momento si
+     * cambian las posiciones o llegan precios nuevos, y con precios en vivo como mucho cada 30 s.
+     */
+    private readonly posicionesGraficos = signal<InversionConPrecio[]>([]);
+    private claveGraficos = '';
+    private ultimoRefrescoGraficos = 0;
+    private temporizadorGraficos?: ReturnType<typeof setTimeout>;
+    private readonly sincronizarGraficos = effect(() => {
+        const posiciones = this.posiciones();
+        const clave = posiciones.map((p) => `${p.id}|${p.tipo}|${p.cantidad}|${p.precioCompra}|${p.precioActual !== null}`).join(';');
+        if (clave !== this.claveGraficos) {
+            this.claveGraficos = clave;
+            this.refrescarGraficos(posiciones);
+            return;
+        }
+        if (this.temporizadorGraficos) return;
+        const espera = Math.max(0, this.ultimoRefrescoGraficos + 30_000 - Date.now());
+        this.temporizadorGraficos = setTimeout(() => this.refrescarGraficos(untracked(this.posiciones)), espera);
+    });
+
+    private refrescarGraficos(posiciones: InversionConPrecio[]): void {
+        clearTimeout(this.temporizadorGraficos);
+        this.temporizadorGraficos = undefined;
+        this.ultimoRefrescoGraficos = Date.now();
+        this.posicionesGraficos.set(posiciones);
+    }
+
     // ── Chart computed (donut / bar) ────────────────────────────────────────
     donutChartData = computed(() => {
-        const dist = this.store.distribucionPorTipo();
-        const isDark = document.documentElement.classList.contains('app-dark');
+        const grouped: Record<string, number> = {};
+        for (const pos of this.posicionesGraficos()) {
+            grouped[pos.tipo] = (grouped[pos.tipo] ?? 0) + (pos.valorActual ?? pos.valorInvertido);
+        }
+        const dist = { labels: [] as string[], data: [] as number[], colors: [] as string[] };
+        for (const [tipo, valor] of Object.entries(grouped).sort(([, a], [, b]) => b - a)) {
+            const config = TIPOS_INVERSION_CONFIG.find((t) => t.value === tipo);
+            dist.labels.push(config?.label ?? tipo);
+            dist.data.push(Math.round(valor * 100) / 100);
+            dist.colors.push(config?.color ?? '#6B7280');
+        }
 
         return {
             labels: dist.labels,
@@ -1110,7 +1186,7 @@ export class InversionesListPage extends BasePageComponent implements OnInit, On
     };
 
     barChartData = computed(() => {
-        const posiciones = this.posiciones().filter((p) => p.gananciaPorcentaje !== null);
+        const posiciones = this.posicionesGraficos().filter((p) => p.gananciaPorcentaje !== null);
         if (!posiciones.length) return { labels: [], datasets: [] };
 
         const sorted = [...posiciones].sort((a, b) => (b.gananciaPorcentaje ?? 0) - (a.gananciaPorcentaje ?? 0));
@@ -1155,18 +1231,25 @@ export class InversionesListPage extends BasePageComponent implements OnInit, On
     // ── Auto-refresh: replaced by WebSocket realtime ─────────────────────────
 
     // ── Lifecycle ─────────────────────────────────────────────────────────────
+    private esperaDatos?: ReturnType<typeof setInterval>;
+    private arranqueRealtime?: ReturnType<typeof setTimeout>;
+
     ngOnInit(): void {
         this.store.loadInversiones();
-        const unsub = setInterval(() => {
+        this.esperaDatos = setInterval(() => {
             if (this.store.hasData()) {
-                clearInterval(unsub);
+                clearInterval(this.esperaDatos);
                 this.store.refreshPrices();
-                setTimeout(() => this.store.startRealtime(), 800);
+                this.arranqueRealtime = setTimeout(() => this.store.startRealtime(), 800);
             }
         }, 300);
     }
 
     ngOnDestroy(): void {
+        clearInterval(this.esperaDatos);
+        clearTimeout(this.arranqueRealtime);
+        clearTimeout(this.temporizadorGraficos);
+        cancelAnimationFrame(this.animacionValor);
         this.store.stopRealtime();
     }
 
