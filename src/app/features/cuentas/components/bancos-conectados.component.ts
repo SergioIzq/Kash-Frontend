@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
@@ -7,13 +7,15 @@ import { SelectModule } from 'primeng/select';
 import { DialogModule } from 'primeng/dialog';
 import { TooltipModule } from 'primeng/tooltip';
 import { ConfirmationService, MessageService } from 'primeng/api';
-import { firstValueFrom } from 'rxjs';
-import { BancaService, BancoDisponible, ConexionBancaria, ConfiguracionBanca, CuentaBancaria } from '@/core/services/api/banca.service';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { finalize, firstValueFrom, timer } from 'rxjs';
+import { BancaService, BancoDisponible, ConexionBancaria, ConfiguracionBanca, CuentaBancaria, SincronizacionBancaria } from '@/core/services/api/banca.service';
 import { CuentaService } from '@/core/services/api/cuenta.service';
 import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
 
 /** Diferencia a partir de la cual el saldo de Kash y el del banco "no cuadran". */
 const TOLERANCIA = 0.01;
+const COOLDOWN_SINCRONIZACION_MS = 15 * 60 * 1000;
 
 /** Cuentas: bancos conectados por open banking, saldo real frente al de Kash y alta de nuevas conexiones. */
 @Component({
@@ -54,11 +56,20 @@ const TOLERANCIA = 0.01;
                                 @if (c.estado === 'caduca_pronto' || c.estado === 'caducada') {
                                     <p-button label="Renovar permiso" icon="pi pi-refresh" size="small" [outlined]="true" (onClick)="conectar(c.banco)" />
                                 } @else {
-                                    <p-button icon="pi pi-sync" severity="secondary" [text]="true" [rounded]="true" size="small" ariaLabel="Sincronizar ahora" pTooltip="Sincronizar ahora" [loading]="sincronizando() === c.id" (onClick)="sincronizar(c)" />
+                                    <p-button icon="pi pi-sync" severity="secondary" [text]="true" [rounded]="true" size="small" ariaLabel="Sincronizar ahora" pTooltip="Sincronizar ahora" [loading]="trabajosActivos().has(c.id)" [disabled]="trabajosActivos().has(c.id) || enCooldown(c.id)" (onClick)="sincronizar(c)" />
                                 }
                                 <p-button icon="pi pi-times" severity="secondary" [text]="true" [rounded]="true" size="small" ariaLabel="Desconectar banco" pTooltip="Desconectar" (onClick)="desconectar(c)" />
                             </div>
                         </div>
+                        @if (trabajosActivos().has(c.id)) {
+                            <small class="text-500 block mt-1">Sincronizando saldos y movimientos…</small>
+                        }
+                        @if (enCooldown(c.id)) {
+                            <small class="text-500 block mt-1">Podrás volver a sincronizar a las {{ cooldowns()[c.id] | date: 'HH:mm' }}.</small>
+                        }
+                        @if (erroresSincronizacion()[c.id]; as error) {
+                            <small class="text-red-500 block mt-1">{{ error }}</small>
+                        }
                         @if (c.error) {
                             <small class="text-red-500 block mt-1">{{ c.error }}</small>
                         }
@@ -112,6 +123,7 @@ export class BancosConectadosComponent {
     private readonly cuentaService = inject(CuentaService);
     private readonly messages = inject(MessageService);
     private readonly confirmation = inject(ConfirmationService);
+    private readonly destroyRef = inject(DestroyRef);
 
     /** Abre la conciliación de la cuenta de Kash con el saldo del banco ya relleno. */
     readonly conciliar = output<{ cuentaKashId: string; saldoBanco: number }>();
@@ -120,7 +132,11 @@ export class BancosConectadosComponent {
     conexiones = signal<ConexionBancaria[]>([]);
     cuentasKash = signal<{ id: string; nombre: string }[]>([]);
     cargando = signal(true);
-    sincronizando = signal<string | null>(null);
+    trabajosActivos = signal<Set<string>>(new Set());
+    erroresSincronizacion = signal<Record<string, string>>({});
+    cooldowns = signal<Record<string, number>>({});
+    private readonly seguimientos = new Set<string>();
+    private readonly notificarAlCompletar = new Set<string>();
 
     dialogo = signal(false);
     bancos = signal<BancoDisponible[]>([]);
@@ -140,6 +156,7 @@ export class BancosConectadosComponent {
                 const [conexiones, cuentas] = await Promise.all([this.banca.conexiones(), firstValueFrom(this.cuentaService.getCuentas(1, 1000))]);
                 this.conexiones.set(conexiones);
                 this.cuentasKash.set((cuentas.items ?? []).map((c) => ({ id: c.id, nombre: c.nombre })));
+                conexiones.forEach((conexion) => this.reanudarSincronizacion(conexion));
             }
         } catch {
             // Backend sin estos endpoints todavía: la sección se queda en su estado inicial.
@@ -155,6 +172,10 @@ export class BancosConectadosComponent {
 
     cuadra(cb: CuentaBancaria): boolean {
         return Math.abs((cb.saldoBanco ?? 0) - (cb.saldoKash ?? 0)) < TOLERANCIA;
+    }
+
+    enCooldown(conexionId: string): boolean {
+        return (this.cooldowns()[conexionId] ?? 0) > Date.now();
     }
 
     abrirDialogo(): void {
@@ -180,16 +201,138 @@ export class BancosConectadosComponent {
     }
 
     async sincronizar(c: ConexionBancaria): Promise<void> {
-        this.sincronizando.set(c.id);
+        if (this.trabajosActivos().has(c.id) || this.enCooldown(c.id)) return;
+        this.erroresSincronizacion.update((errores) => {
+            const siguientes = { ...errores };
+            delete siguientes[c.id];
+            return siguientes;
+        });
+        this.marcarTrabajoActivo(c.id, true);
+        this.notificarAlCompletar.add(c.id);
         try {
-            const { nuevos } = await this.banca.sincronizar(c.id);
-            this.messages.add({ severity: nuevos ? 'success' : 'info', summary: c.banco, detail: nuevos ? `${nuevos} movimiento(s) nuevo(s) para revisar` : 'No hay movimientos nuevos' });
-            this.conexiones.set(await this.banca.conexiones());
-        } catch {
-            // 429: sincronización reciente. El interceptor muestra el mensaje del backend.
-        } finally {
-            this.sincronizando.set(null);
+            const estado = await this.banca.sincronizar(c.id);
+            if (this.destroyRef.destroyed) return;
+            this.recibirEstadoSincronizacion(c, estado, true);
+        } catch (error) {
+            if (this.destroyRef.destroyed) return;
+            this.notificarAlCompletar.delete(c.id);
+            this.marcarTrabajoActivo(c.id, false);
+            const detalle = this.detalleError(error);
+            this.erroresSincronizacion.update((errores) => ({ ...errores, [c.id]: detalle.mensaje }));
+            if (detalle.status === 429 && detalle.codigo === 'Banca.SincronizacionReciente') {
+                const hasta = Date.now() + COOLDOWN_SINCRONIZACION_MS;
+                this.cooldowns.update((cooldowns) => ({ ...cooldowns, [c.id]: hasta }));
+                timer(COOLDOWN_SINCRONIZACION_MS).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+                    this.cooldowns.update((cooldowns) => {
+                        const siguientes = { ...cooldowns };
+                        delete siguientes[c.id];
+                        return siguientes;
+                    });
+                });
+            }
         }
+    }
+
+    private reanudarSincronizacion(c: ConexionBancaria): void {
+        this.banca.estadoSincronizacion(c.id).then((estado) => {
+            if (!this.destroyRef.destroyed) this.recibirEstadoSincronizacion(c, estado, false);
+        }).catch((error) => {
+            if (!this.destroyRef.destroyed) {
+                const detalle = this.detalleError(error);
+                this.erroresSincronizacion.update((errores) => ({ ...errores, [c.id]: detalle.mensaje }));
+            }
+        });
+    }
+
+    private recibirEstadoSincronizacion(c: ConexionBancaria, estado: SincronizacionBancaria, notificar: boolean): void {
+        if (estado.estado === 'pendiente' || estado.estado === 'en_curso') {
+            this.marcarTrabajoActivo(c.id, true);
+            if (this.seguimientos.has(c.id)) return;
+            this.seguimientos.add(c.id);
+            this.banca.vigilarSincronizacion(c.id).pipe(
+                takeUntilDestroyed(this.destroyRef),
+                finalize(() => this.seguimientos.delete(c.id))
+            ).subscribe({
+                next: (actualizado) => {
+                    if (actualizado.estado === 'pendiente' || actualizado.estado === 'en_curso') return;
+                    this.marcarTrabajoActivo(c.id, false);
+                    if (actualizado.estado === 'completada') {
+                        this.erroresSincronizacion.update((errores) => {
+                            const siguientes = { ...errores };
+                            delete siguientes[c.id];
+                            return siguientes;
+                        });
+                        void this.refrescarTrasSincronizacion(c, actualizado, this.tomarNotificacion(c.id, notificar));
+                    } else {
+                        const mensaje = actualizado.error || 'No se pudo completar la sincronización.';
+                        this.erroresSincronizacion.update((errores) => ({ ...errores, [c.id]: mensaje }));
+                        if (this.tomarNotificacion(c.id, notificar)) this.messages.add({ severity: 'error', summary: c.banco, detail: mensaje });
+                    }
+                },
+                error: (error: unknown) => {
+                    this.marcarTrabajoActivo(c.id, false);
+                    const detalle = this.detalleError(error);
+                    this.erroresSincronizacion.update((errores) => ({ ...errores, [c.id]: detalle.mensaje }));
+                }
+            });
+            return;
+        }
+
+        if (estado.estado === 'completada') {
+            this.marcarTrabajoActivo(c.id, false);
+            if (this.tomarNotificacion(c.id, notificar)) void this.refrescarTrasSincronizacion(c, estado, true);
+        } else {
+            this.marcarTrabajoActivo(c.id, false);
+            const mensaje = estado.error || 'No se pudo completar la sincronización.';
+            this.erroresSincronizacion.update((errores) => ({ ...errores, [c.id]: mensaje }));
+            if (this.tomarNotificacion(c.id, notificar)) this.messages.add({ severity: 'error', summary: c.banco, detail: mensaje });
+        }
+    }
+
+    private tomarNotificacion(conexionId: string, notificar: boolean): boolean {
+        const debeNotificar = notificar || this.notificarAlCompletar.has(conexionId);
+        this.notificarAlCompletar.delete(conexionId);
+        return debeNotificar;
+    }
+
+    private async refrescarTrasSincronizacion(c: ConexionBancaria, estado: SincronizacionBancaria, notificar: boolean): Promise<void> {
+        try {
+            this.conexiones.set(await this.banca.conexiones());
+            if (notificar) {
+                const nuevos = estado.nuevos;
+                this.messages.add({
+                    severity: nuevos ? 'success' : 'info',
+                    summary: c.banco,
+                    detail: nuevos ? `${nuevos} movimiento(s) nuevo(s) para revisar` : 'No hay movimientos nuevos'
+                });
+            }
+        } catch (error) {
+            const detalle = this.detalleError(error);
+            this.erroresSincronizacion.update((errores) => ({ ...errores, [c.id]: detalle.mensaje }));
+        }
+    }
+
+    private marcarTrabajoActivo(conexionId: string, activo: boolean): void {
+        this.trabajosActivos.update((actuales) => {
+            const siguientes = new Set(actuales);
+            if (activo) siguientes.add(conexionId);
+            else siguientes.delete(conexionId);
+            return siguientes;
+        });
+    }
+
+    private detalleError(error: unknown): { status: number | undefined; codigo: string | undefined; mensaje: string } {
+        const err = error as {
+            status?: number;
+            userMessage?: string;
+            message?: string;
+            error?: { code?: string; error?: { code?: string; message?: string } };
+        };
+        return {
+            status: err.status,
+            codigo: err.error?.error?.code ?? err.error?.code,
+            mensaje: err.userMessage || err.error?.error?.message || err.message || 'No se pudo iniciar o consultar la sincronización.'
+        };
     }
 
     async vincular(cb: CuentaBancaria, cuentaKashId: string | null): Promise<void> {

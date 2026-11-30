@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, firstValueFrom } from 'rxjs';
+import { Observable, exhaustMap, firstValueFrom, from, takeWhile, timer } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { Result } from '@/core/models/common.model';
 import { ImportarMovimientosResult, MovimientoConfirmar, MovimientoPreview } from '@/core/models/movimiento-import.model';
@@ -44,6 +44,16 @@ export interface ConexionBancaria {
     ultimaSincronizacion: string | null;
     error: string | null;
     cuentas: CuentaBancaria[];
+}
+
+export type EstadoSincronizacion = 'pendiente' | 'en_curso' | 'completada' | 'fallida';
+
+export interface SincronizacionBancaria {
+    estado: EstadoSincronizacion;
+    iniciadaEn: string | null;
+    finalizadaEn: string | null;
+    nuevos: number;
+    error: string | null;
 }
 
 export interface MovimientoBancoPendiente extends MovimientoPreview {
@@ -97,8 +107,19 @@ export class BancaService {
         return this.valor(this.http.get<Result<ConexionBancaria[]>>(`${this.api}/conexiones`));
     }
 
-    sincronizar(conexionId: string): Promise<{ nuevos: number }> {
-        return this.valor(this.http.post<Result<{ nuevos: number }>>(`${this.api}/conexiones/${conexionId}/sincronizar`, {}));
+    sincronizar(conexionId: string): Promise<SincronizacionBancaria> {
+        return this.valor(this.http.post<Result<SincronizacionBancaria>>(`${this.api}/conexiones/${conexionId}/sincronizar`, {}));
+    }
+
+    estadoSincronizacion(conexionId: string): Promise<SincronizacionBancaria> {
+        return this.valor(this.http.get<Result<SincronizacionBancaria>>(`${this.api}/conexiones/${conexionId}/sincronizacion`));
+    }
+
+    vigilarSincronizacion(conexionId: string): Observable<SincronizacionBancaria> {
+        return timer(2500, 2500).pipe(
+            exhaustMap(() => from(this.estadoSincronizacion(conexionId))),
+            takeWhile((estado) => estado.estado === 'pendiente' || estado.estado === 'en_curso', true)
+        );
     }
 
     desconectar(conexionId: string): Promise<unknown> {
