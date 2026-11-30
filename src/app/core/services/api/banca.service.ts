@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, exhaustMap, firstValueFrom, from, takeWhile, timer } from 'rxjs';
+import { Observable, exhaustMap, firstValueFrom, from, takeUntil, takeWhile, timer } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { Result } from '@/core/models/common.model';
 import { ImportarMovimientosResult, MovimientoConfirmar, MovimientoPreview } from '@/core/models/movimiento-import.model';
@@ -55,6 +55,8 @@ export interface SincronizacionBancaria {
     nuevos: number;
     error: string | null;
 }
+
+const DURACION_MAXIMA_SEGUIMIENTO_MS = 2 * 60 * 1000;
 
 export interface MovimientoBancoPendiente extends MovimientoPreview {
     banco: string;
@@ -118,7 +120,8 @@ export class BancaService {
     vigilarSincronizacion(conexionId: string): Observable<SincronizacionBancaria> {
         return timer(2500, 2500).pipe(
             exhaustMap(() => from(this.estadoSincronizacion(conexionId))),
-            takeWhile((estado) => estado.estado === 'pendiente' || estado.estado === 'en_curso', true)
+            takeWhile((estado) => estado.estado === 'pendiente' || estado.estado === 'en_curso', true),
+            takeUntil(timer(DURACION_MAXIMA_SEGUIMIENTO_MS))
         );
     }
 

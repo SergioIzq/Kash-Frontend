@@ -56,13 +56,20 @@ const COOLDOWN_SINCRONIZACION_MS = 15 * 60 * 1000;
                                 @if (c.estado === 'caduca_pronto' || c.estado === 'caducada') {
                                     <p-button label="Renovar permiso" icon="pi pi-refresh" size="small" [outlined]="true" (onClick)="conectar(c.banco)" />
                                 } @else {
-                                    <p-button icon="pi pi-sync" severity="secondary" [text]="true" [rounded]="true" size="small" ariaLabel="Sincronizar ahora" pTooltip="Sincronizar ahora" [loading]="trabajosActivos().has(c.id)" [disabled]="trabajosActivos().has(c.id) || enCooldown(c.id)" (onClick)="sincronizar(c)" />
+                                    <p-button icon="pi pi-sync" severity="secondary" [text]="true" [rounded]="true" size="small" ariaLabel="Sincronizar ahora" pTooltip="Sincronizar ahora" [loading]="trabajosActivos().has(c.id) && !seguimientosPausados().has(c.id)" [disabled]="trabajosActivos().has(c.id) || enCooldown(c.id)" (onClick)="sincronizar(c)" />
                                 }
                                 <p-button icon="pi pi-times" severity="secondary" [text]="true" [rounded]="true" size="small" ariaLabel="Desconectar banco" pTooltip="Desconectar" (onClick)="desconectar(c)" />
                             </div>
                         </div>
                         @if (trabajosActivos().has(c.id)) {
-                            <small class="text-500 block mt-1">Sincronizando saldos y movimientos…</small>
+                            @if (seguimientosPausados().has(c.id)) {
+                                <div class="flex flex-wrap items-center gap-2 mt-1">
+                                    <small class="text-500">El banco sigue procesando. Pausamos las consultas automáticas; el estado no se ha perdido.</small>
+                                    <p-button label="Comprobar estado" icon="pi pi-refresh" [text]="true" size="small" (onClick)="reanudarSincronizacion(c)" />
+                                </div>
+                            } @else {
+                                <small class="text-500 block mt-1">Sincronizando saldos y movimientos…</small>
+                            }
                         }
                         @if (enCooldown(c.id)) {
                             <small class="text-500 block mt-1">Podrás volver a sincronizar a las {{ cooldowns()[c.id] | date: 'HH:mm' }}.</small>
@@ -133,6 +140,7 @@ export class BancosConectadosComponent {
     cuentasKash = signal<{ id: string; nombre: string }[]>([]);
     cargando = signal(true);
     trabajosActivos = signal<Set<string>>(new Set());
+    seguimientosPausados = signal<Set<string>>(new Set());
     erroresSincronizacion = signal<Record<string, string>>({});
     cooldowns = signal<Record<string, number>>({});
     private readonly seguimientos = new Set<string>();
@@ -233,7 +241,12 @@ export class BancosConectadosComponent {
         }
     }
 
-    private reanudarSincronizacion(c: ConexionBancaria): void {
+    reanudarSincronizacion(c: ConexionBancaria): void {
+        this.erroresSincronizacion.update((errores) => {
+            const siguientes = { ...errores };
+            delete siguientes[c.id];
+            return siguientes;
+        });
         this.banca.estadoSincronizacion(c.id).then((estado) => {
             if (!this.destroyRef.destroyed) this.recibirEstadoSincronizacion(c, estado, false);
         }).catch((error) => {
@@ -247,6 +260,12 @@ export class BancosConectadosComponent {
     private recibirEstadoSincronizacion(c: ConexionBancaria, estado: SincronizacionBancaria, notificar: boolean): void {
         if (estado.estado === 'pendiente' || estado.estado === 'en_curso') {
             this.marcarTrabajoActivo(c.id, true);
+            this.marcarSeguimientoPausado(c.id, false);
+            this.erroresSincronizacion.update((errores) => {
+                const siguientes = { ...errores };
+                delete siguientes[c.id];
+                return siguientes;
+            });
             if (this.seguimientos.has(c.id)) return;
             this.seguimientos.add(c.id);
             this.banca.vigilarSincronizacion(c.id).pipe(
@@ -256,6 +275,7 @@ export class BancosConectadosComponent {
                 next: (actualizado) => {
                     if (actualizado.estado === 'pendiente' || actualizado.estado === 'en_curso') return;
                     this.marcarTrabajoActivo(c.id, false);
+                    this.marcarSeguimientoPausado(c.id, false);
                     if (actualizado.estado === 'completada') {
                         this.erroresSincronizacion.update((errores) => {
                             const siguientes = { ...errores };
@@ -270,9 +290,12 @@ export class BancosConectadosComponent {
                     }
                 },
                 error: (error: unknown) => {
-                    this.marcarTrabajoActivo(c.id, false);
+                    this.marcarSeguimientoPausado(c.id, true);
                     const detalle = this.detalleError(error);
                     this.erroresSincronizacion.update((errores) => ({ ...errores, [c.id]: detalle.mensaje }));
+                },
+                complete: () => {
+                    if (this.trabajosActivos().has(c.id)) this.marcarSeguimientoPausado(c.id, true);
                 }
             });
             return;
@@ -280,9 +303,11 @@ export class BancosConectadosComponent {
 
         if (estado.estado === 'completada') {
             this.marcarTrabajoActivo(c.id, false);
+            this.marcarSeguimientoPausado(c.id, false);
             if (this.tomarNotificacion(c.id, notificar)) void this.refrescarTrasSincronizacion(c, estado, true);
         } else {
             this.marcarTrabajoActivo(c.id, false);
+            this.marcarSeguimientoPausado(c.id, false);
             const mensaje = estado.error || 'No se pudo completar la sincronización.';
             this.erroresSincronizacion.update((errores) => ({ ...errores, [c.id]: mensaje }));
             if (this.tomarNotificacion(c.id, notificar)) this.messages.add({ severity: 'error', summary: c.banco, detail: mensaje });
@@ -316,6 +341,15 @@ export class BancosConectadosComponent {
         this.trabajosActivos.update((actuales) => {
             const siguientes = new Set(actuales);
             if (activo) siguientes.add(conexionId);
+            else siguientes.delete(conexionId);
+            return siguientes;
+        });
+    }
+
+    private marcarSeguimientoPausado(conexionId: string, pausado: boolean): void {
+        this.seguimientosPausados.update((actuales) => {
+            const siguientes = new Set(actuales);
+            if (pausado) siguientes.add(conexionId);
             else siguientes.delete(conexionId);
             return siguientes;
         });
