@@ -4,7 +4,7 @@ import { rxMethod } from '@ngrx/signals/rxjs-interop';
 import { pipe, switchMap, tap, firstValueFrom, Subscription, of, map } from 'rxjs';
 import { tapResponse } from '@ngrx/operators';
 import { InversionService } from '@/core/services/api/inversion.service';
-import { MarketDataService, CotizacionActivo, normalizarMoneda, tickerTipoCambio } from '../services/market-data.service';
+import { MarketDataService, CotizacionActivo, fuentePrecio, normalizarMoneda, tickerTipoCambio } from '../services/market-data.service';
 import { RealtimeMarketDataService } from '../services/realtime-market-data.service';
 import { PortfolioPerformanceService, RendimientoPeriodo, PortfolioChartData, PeriodoKey } from '../services/portfolio-performance.service';
 import { Inversion, InversionCreate, InversionConPrecio, ResumenPortfolio, BrokerFormat, ImportarExtractoResult } from '@/core/models/inversion.model';
@@ -27,6 +27,8 @@ interface InversionesState {
     error: string | null;
     lastUpdated: number | null;
     lastPricesUpdated: number | null;
+    /** Última carga de precios por REST (al entrar o con "Actualizar precios"); el WebSocket no lo cambia. */
+    preciosCargadosEn: number | null;
 }
 
 /**
@@ -64,6 +66,31 @@ function paresNecesarios(inversiones: Inversion[], cotizaciones: Record<string, 
     return [...pares];
 }
 
+/** KPIs del portfolio a partir de unas posiciones (en vivo o una foto fija). */
+export function calcularResumen(posiciones: InversionConPrecio[]): ResumenPortfolio {
+    const conPrecio = posiciones.filter((p) => p.valorActual !== null);
+
+    const valorTotal = conPrecio.reduce((s, p) => s + (p.valorActual ?? 0), 0);
+    const valorInvertido = posiciones.reduce((s, p) => s + p.valorInvertido, 0);
+    const valorInvertidoConPrecio = conPrecio.reduce((s, p) => s + p.valorInvertido, 0);
+    const gananciaAbsoluta = valorTotal - valorInvertidoConPrecio;
+    const gananciaPorcentaje = valorInvertidoConPrecio > 0 ? (gananciaAbsoluta / valorInvertidoConPrecio) * 100 : 0;
+    const variacion24hAbsoluta = conPrecio.reduce((s, p) => s + (p.variacion24hAbsoluta ?? 0), 0);
+    const variacion24hPorcentaje = valorTotal - variacion24hAbsoluta > 0
+        ? (variacion24hAbsoluta / (valorTotal - variacion24hAbsoluta)) * 100
+        : 0;
+
+    return {
+        valorTotal,
+        valorInvertido,
+        gananciaAbsoluta,
+        gananciaPorcentaje,
+        variacion24hAbsoluta,
+        variacion24hPorcentaje,
+        cantidadPosiciones: posiciones.length
+    };
+}
+
 const initialState: InversionesState = {
     inversiones: [],
     cotizaciones: {},
@@ -79,7 +106,8 @@ const initialState: InversionesState = {
     wsConnected: false,
     error: null,
     lastUpdated: null,
-    lastPricesUpdated: null
+    lastPricesUpdated: null,
+    preciosCargadosEn: null
 };
 
 export const InversionesStore = signalStore(
@@ -162,32 +190,7 @@ export const InversionesStore = signalStore(
 
     withComputed((store) => ({
         /** Resumen del portfolio (KPIs) */
-        resumenPortfolio: computed((): ResumenPortfolio => {
-            const posiciones = store.inversionesConPrecio();
-            const conPrecio = posiciones.filter((p) => p.valorActual !== null);
-
-            const valorTotal = conPrecio.reduce((s, p) => s + (p.valorActual ?? 0), 0);
-            const valorInvertido = posiciones.reduce((s, p) => s + p.valorInvertido, 0);
-            const valorInvertidoConPrecio = conPrecio.reduce((s, p) => s + p.valorInvertido, 0);
-            const gananciaAbsoluta = valorTotal - valorInvertidoConPrecio;
-            const gananciaPorcentaje = valorInvertidoConPrecio > 0
-                ? (gananciaAbsoluta / valorInvertidoConPrecio) * 100
-                : 0;
-            const variacion24hAbsoluta = conPrecio.reduce((s, p) => s + (p.variacion24hAbsoluta ?? 0), 0);
-            const variacion24hPorcentaje = valorTotal - variacion24hAbsoluta > 0
-                ? (variacion24hAbsoluta / (valorTotal - variacion24hAbsoluta)) * 100
-                : 0;
-
-            return {
-                valorTotal,
-                valorInvertido,
-                gananciaAbsoluta,
-                gananciaPorcentaje,
-                variacion24hAbsoluta,
-                variacion24hPorcentaje,
-                cantidadPosiciones: posiciones.length
-            };
-        })
+        resumenPortfolio: computed((): ResumenPortfolio => calcularResumen(store.inversionesConPrecio()))
     })),
 
     withMethods((store, inversionService = inject(InversionService), marketDataService = inject(MarketDataService), realtimeService = inject(RealtimeMarketDataService), performanceService = inject(PortfolioPerformanceService)) => {
@@ -236,7 +239,8 @@ export const InversionesStore = signalStore(
                                     cotizaciones,
                                     tiposCambio,
                                     pricesLoading: false,
-                                    lastPricesUpdated: Date.now()
+                                    lastPricesUpdated: Date.now(),
+                                    preciosCargadosEn: Date.now()
                                 });
                             },
                             error: () => patchState(store, { pricesLoading: false })
@@ -367,7 +371,10 @@ export const InversionesStore = signalStore(
 
         /** Inicia la conexión WebSocket de tiempo real para los tickers del portfolio. */
         startRealtime(): void {
-            const tickers = tickersDeMercado(store.inversiones());
+            // Se escucha la fuente de precio de cada ticker (PHYMF → PPFB.DE…) y cada tick se guarda bajo el ticker propio.
+            const tickerPorFuente: Record<string, string> = {};
+            for (const t of tickersDeMercado(store.inversiones())) tickerPorFuente[fuentePrecio(t)] = t;
+            const tickers = Object.keys(tickerPorFuente);
             if (!tickers.length) return;
 
             // Desuscribirse si ya había una conexión previa
@@ -381,15 +388,16 @@ export const InversionesStore = signalStore(
 
             // Actualizaciones de precio en tiempo real
             rtSub = realtimeService.suscribir(tickers).subscribe((cotizacion) => {
+                const ticker = tickerPorFuente[cotizacion.ticker] ?? cotizacion.ticker;
                 const current = { ...store.cotizaciones() };
-                const prev = current[cotizacion.ticker];
+                const prev = current[ticker];
                 // El WebSocket manda los valores de Londres en peniques, igual que el REST: se normalizan igual.
                 const { factor, moneda } = cotizacion.moneda
                     ? normalizarMoneda(cotizacion.moneda)
                     : { factor: 1, moneda: prev?.moneda ?? '' };
-                current[cotizacion.ticker] = {
-                    ticker:              cotizacion.ticker,
-                    nombre:              cotizacion.nombre  ?? prev?.nombre  ?? cotizacion.ticker,
+                current[ticker] = {
+                    ticker,
+                    nombre:              cotizacion.nombre  ?? prev?.nombre  ?? ticker,
                     precioActual:        cotizacion.precioActual * factor,
                     moneda,
                     variacion24h:        cotizacion.variacion24h,
