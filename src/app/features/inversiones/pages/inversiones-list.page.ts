@@ -12,7 +12,7 @@ import { ProgressSpinnerModule } from 'primeng/progressspinner';
 import { DialogModule } from 'primeng/dialog';
 import { DividerModule } from 'primeng/divider';
 
-import { InversionesStore } from '../stores/inversiones.store';
+import { InversionesStore, calcularResumen } from '../stores/inversiones.store';
 import { InversionConPrecio, TIPOS_INVERSION_CONFIG, TipoInversion } from '@/core/models/inversion.model';
 import { PERIODOS } from '../services/portfolio-performance.service';
 import { InversionFormModalComponent } from '../components/inversion-form-modal.component';
@@ -321,7 +321,7 @@ import { PortfolioLiveChartComponent } from '../components/portfolio-live-chart.
                             </div>
                         </div>
                         <div class="kpi-value">
-                            {{ resumen().valorInvertido | hideAmount:'currency':'' }} {{ monedaDisplay() }}
+                            {{ resumenEstable().valorInvertido | hideAmount:'currency':'' }} {{ monedaDisplay() }}
                         </div>
                         <div class="text-500 text-sm mt-auto pt-1">Precio medio de compra</div>
                     </div>
@@ -332,19 +332,19 @@ import { PortfolioLiveChartComponent } from '../components/portfolio-live-chart.
                             <span class="text-500 font-medium text-sm">Ganancia / Pérdida</span>
                             <div class="surface-100 border-round p-2">
                                 <i class="pi pi-chart-line"
-                                   [class.text-green-500]="resumen().gananciaAbsoluta >= 0"
-                                   [class.text-red-500]="resumen().gananciaAbsoluta < 0"></i>
+                                   [class.text-green-500]="resumenEstable().gananciaAbsoluta >= 0"
+                                   [class.text-red-500]="resumenEstable().gananciaAbsoluta < 0"></i>
                             </div>
                         </div>
                         <div class="kpi-value"
-                             [class.gain]="resumen().gananciaAbsoluta >= 0"
-                             [class.loss]="resumen().gananciaAbsoluta < 0">
-                            {{ resumen().gananciaAbsoluta >= 0 ? '+' : '' }}{{ resumen().gananciaAbsoluta | hideAmount:'currency':'' }} {{ monedaDisplay() }}
+                             [class.gain]="resumenEstable().gananciaAbsoluta >= 0"
+                             [class.loss]="resumenEstable().gananciaAbsoluta < 0">
+                            {{ resumenEstable().gananciaAbsoluta >= 0 ? '+' : '' }}{{ resumenEstable().gananciaAbsoluta | hideAmount:'currency':'' }} {{ monedaDisplay() }}
                         </div>
                         <div class="text-sm mt-auto pt-1"
-                             [class.gain]="resumen().gananciaPorcentaje >= 0"
-                             [class.loss]="resumen().gananciaPorcentaje < 0">
-                            {{ resumen().gananciaPorcentaje >= 0 ? '+' : '' }}{{ resumen().gananciaPorcentaje | hideAmount:'percent' }}
+                             [class.gain]="resumenEstable().gananciaPorcentaje >= 0"
+                             [class.loss]="resumenEstable().gananciaPorcentaje < 0">
+                            {{ resumenEstable().gananciaPorcentaje >= 0 ? '+' : '' }}{{ resumenEstable().gananciaPorcentaje | hideAmount:'percent' }}
                             total
                         </div>
                     </div>
@@ -358,14 +358,14 @@ import { PortfolioLiveChartComponent } from '../components/portfolio-live-chart.
                             </div>
                         </div>
                         <div class="kpi-value"
-                             [class.gain]="resumen().variacion24hAbsoluta >= 0"
-                             [class.loss]="resumen().variacion24hAbsoluta < 0">
-                            {{ resumen().variacion24hAbsoluta >= 0 ? '+' : '' }}{{ resumen().variacion24hAbsoluta | hideAmount:'currency':'' }} {{ monedaDisplay() }}
+                             [class.gain]="resumenEstable().variacion24hAbsoluta >= 0"
+                             [class.loss]="resumenEstable().variacion24hAbsoluta < 0">
+                            {{ resumenEstable().variacion24hAbsoluta >= 0 ? '+' : '' }}{{ resumenEstable().variacion24hAbsoluta | hideAmount:'currency':'' }} {{ monedaDisplay() }}
                         </div>
                         <div class="text-sm mt-auto pt-1"
-                             [class.gain]="resumen().variacion24hPorcentaje >= 0"
-                             [class.loss]="resumen().variacion24hPorcentaje < 0">
-                            {{ resumen().variacion24hPorcentaje >= 0 ? '+' : '' }}{{ resumen().variacion24hPorcentaje | hideAmount:'percent' }}
+                             [class.gain]="resumenEstable().variacion24hPorcentaje >= 0"
+                             [class.loss]="resumenEstable().variacion24hPorcentaje < 0">
+                            {{ resumenEstable().variacion24hPorcentaje >= 0 ? '+' : '' }}{{ resumenEstable().variacion24hPorcentaje | hideAmount:'percent' }}
                             (24h)
                         </div>
                     </div>
@@ -1056,8 +1056,28 @@ export class InversionesListPage extends BasePageComponent implements OnInit, On
     readonly periodos = PERIODOS;
 
     // ── Computed ──────────────────────────────────────────────────────────────
-    posiciones = computed(() => this.store.inversionesConPrecio());
+    /**
+     * Foto fija de las posiciones para la tabla, las tarjetas KPI y los gráficos de reparto. No sigue los ticks
+     * del WebSocket (todo se movía sin parar): se renueva al cargar precios (entrar o "Actualizar precios")
+     * y cuando cambian las posiciones. Lo único en vivo es la gráfica del portfolio y su valor.
+     */
+    private readonly posicionesEstables = signal<InversionConPrecio[]>([]);
+    readonly posiciones = this.posicionesEstables.asReadonly();
+    private claveEstable = '';
+    private readonly sincronizarEstables = effect(() => {
+        const vivas = this.store.inversionesConPrecio();
+        const clave = this.store.preciosCargadosEn() + '#' + vivas
+            .map((p) => `${p.id}|${p.tipo}|${p.cantidad}|${p.precioCompra}|${p.fechaCompra}|${p.precioActual !== null}`)
+            .join(';');
+        if (clave === this.claveEstable) return;
+        this.claveEstable = clave;
+        this.posicionesEstables.set(vivas);
+    });
+
+    /** En vivo: valor del portfolio y cambio del período junto a la gráfica. */
     resumen = computed(() => this.store.resumenPortfolio());
+    /** Foto fija para las tarjetas KPI. */
+    resumenEstable = computed(() => calcularResumen(this.posiciones()));
     monedaDisplay = computed(() => {
         const posiciones = this.posiciones();
         if (!posiciones.length) return '';
@@ -1111,39 +1131,10 @@ export class InversionesListPage extends BasePageComponent implements OnInit, On
     /** Las filas se identifican por id: así un precio nuevo actualiza la fila en sitio en vez de recrear toda la tabla. */
     readonly trackPorId = (_: number, pos: InversionConPrecio) => pos.id;
 
-    /**
-     * Copia de las posiciones para los gráficos donut y de barras. p-chart destruye y redibuja el gráfico
-     * con cada cambio de datos, así que no puede seguir cada tick del WebSocket: se refresca al momento si
-     * cambian las posiciones o llegan precios nuevos, y con precios en vivo como mucho cada 30 s.
-     */
-    private readonly posicionesGraficos = signal<InversionConPrecio[]>([]);
-    private claveGraficos = '';
-    private ultimoRefrescoGraficos = 0;
-    private temporizadorGraficos?: ReturnType<typeof setTimeout>;
-    private readonly sincronizarGraficos = effect(() => {
-        const posiciones = this.posiciones();
-        const clave = posiciones.map((p) => `${p.id}|${p.tipo}|${p.cantidad}|${p.precioCompra}|${p.precioActual !== null}`).join(';');
-        if (clave !== this.claveGraficos) {
-            this.claveGraficos = clave;
-            this.refrescarGraficos(posiciones);
-            return;
-        }
-        if (this.temporizadorGraficos) return;
-        const espera = Math.max(0, this.ultimoRefrescoGraficos + 30_000 - Date.now());
-        this.temporizadorGraficos = setTimeout(() => this.refrescarGraficos(untracked(this.posiciones)), espera);
-    });
-
-    private refrescarGraficos(posiciones: InversionConPrecio[]): void {
-        clearTimeout(this.temporizadorGraficos);
-        this.temporizadorGraficos = undefined;
-        this.ultimoRefrescoGraficos = Date.now();
-        this.posicionesGraficos.set(posiciones);
-    }
-
     // ── Chart computed (donut / bar) ────────────────────────────────────────
     donutChartData = computed(() => {
         const grouped: Record<string, number> = {};
-        for (const pos of this.posicionesGraficos()) {
+        for (const pos of this.posiciones()) {
             grouped[pos.tipo] = (grouped[pos.tipo] ?? 0) + (pos.valorActual ?? pos.valorInvertido);
         }
         const dist = { labels: [] as string[], data: [] as number[], colors: [] as string[] };
@@ -1186,7 +1177,7 @@ export class InversionesListPage extends BasePageComponent implements OnInit, On
     };
 
     barChartData = computed(() => {
-        const posiciones = this.posicionesGraficos().filter((p) => p.gananciaPorcentaje !== null);
+        const posiciones = this.posiciones().filter((p) => p.gananciaPorcentaje !== null);
         if (!posiciones.length) return { labels: [], datasets: [] };
 
         const sorted = [...posiciones].sort((a, b) => (b.gananciaPorcentaje ?? 0) - (a.gananciaPorcentaje ?? 0));
@@ -1248,7 +1239,6 @@ export class InversionesListPage extends BasePageComponent implements OnInit, On
     ngOnDestroy(): void {
         clearInterval(this.esperaDatos);
         clearTimeout(this.arranqueRealtime);
-        clearTimeout(this.temporizadorGraficos);
         cancelAnimationFrame(this.animacionValor);
         this.store.stopRealtime();
     }

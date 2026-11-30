@@ -56,6 +56,27 @@ export function normalizarMoneda(moneda: string | undefined | null): { factor: n
     return { factor: 1, moneda: (moneda ?? '').toUpperCase() };
 }
 
+/**
+ * El importador de Trade Republic traduce cada ISIN al primer ticker que encuentra Yahoo, y a veces es
+ * una cotización mala: otra bolsa, en otra divisa, o un mercado OTC sin volumen con precios de hace días.
+ * Aquí se mantiene el ticker que trae el bróker (así cada importación mensual encaja sin tocar nada)
+ * y el precio se toma del mismo producto en Xetra, en euros, que es lo más parecido a lo que muestra TR.
+ */
+const FUENTE_PRECIO: Record<string, string> = {
+    // iShares Physical Gold ETC (IE00B4ND3602): PHYMF es OTC de EE. UU., en USD y ~13 % por encima del real.
+    PHYMF: 'PPFB.DE',
+    // Vanguard FTSE All-World High Dividend Yield Acc (IE00BK5BR626): Londres en USD → Xetra en EUR.
+    'VHYA.L': 'VGWE.DE',
+    // iShares Core S&P 500 Acc (IE00B5BMR087): Milán → Xetra, mismo precio en EUR y más volumen.
+    'CSSPX.MI': 'SXR8.DE'
+};
+
+/** Ticker de Yahoo del que se toma el precio de una posición (el suyo, salvo que tenga una fuente mejor). */
+export function fuentePrecio(ticker: string): string {
+    const t = ticker.toUpperCase();
+    return FUENTE_PRECIO[t] ?? t;
+}
+
 /** Ticker de Yahoo del tipo de cambio de `desde` a `hasta`, p. ej. USDEUR=X. */
 export function tickerTipoCambio(desde: string, hasta: string): string {
     return `${desde}${hasta}=X`;
@@ -96,7 +117,7 @@ export class MarketDataService {
 
     /** Obtiene la cotización de un único ticker */
     getCotizacion(ticker: string): Observable<CotizacionActivo | null> {
-        const url = `${this.yahooChartUrl}/${encodeURIComponent(ticker)}?interval=1d&range=1d`;
+        const url = `${this.yahooChartUrl}/${encodeURIComponent(fuentePrecio(ticker))}?interval=1d&range=1d`;
 
         return this.http.get<YahooChartResponse>(url).pipe(
             map((response) => {

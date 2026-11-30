@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, forkJoin, of, timer } from 'rxjs';
 import { map, catchError, retry } from 'rxjs/operators';
 import { Inversion } from '@/core/models/inversion.model';
-import { normalizarMoneda } from './market-data.service';
+import { fuentePrecio, normalizarMoneda } from './market-data.service';
 
 // ── Tipos públicos ──────────────────────────────────────────────────────────
 
@@ -181,7 +181,7 @@ export class PortfolioPerformanceService {
     }
 
     private fetchOHLC(ticker: string, interval: string, range: string): Observable<YahooChartResult | null> {
-        const url = `${this.yahooUrl}/${encodeURIComponent(ticker)}?interval=${interval}&range=${range}`;
+        const url = `${this.yahooUrl}/${encodeURIComponent(fuentePrecio(ticker))}?interval=${interval}&range=${range}`;
         return this.http.get<YahooChartResponse>(url).pipe(
             // Yahoo limita ráfagas de peticiones (429): se reintenta con espera creciente.
             retry({ count: 2, delay: (_err, intento) => timer(800 * intento) }),
