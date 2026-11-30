@@ -48,6 +48,20 @@ interface YahooChartResponse {
 }
 
 /**
+ * Yahoo da los valores de Londres en peniques (GBp / GBX). Devuelve el factor para pasar a la moneda
+ * "entera" y su código ISO, para que los tipos de cambio funcionen con GBP.
+ */
+export function normalizarMoneda(moneda: string | undefined | null): { factor: number; moneda: string } {
+    if (moneda === 'GBp' || moneda === 'GBX') return { factor: 0.01, moneda: 'GBP' };
+    return { factor: 1, moneda: (moneda ?? '').toUpperCase() };
+}
+
+/** Ticker de Yahoo del tipo de cambio de `desde` a `hasta`, p. ej. USDEUR=X. */
+export function tickerTipoCambio(desde: string, hasta: string): string {
+    return `${desde}${hasta}=X`;
+}
+
+/**
  * Servicio de datos de mercado en tiempo real.
  * Fuente: Yahoo Finance API pública (sin API key).
  *
@@ -68,6 +82,7 @@ export class MarketDataService {
      * Los tickers no reconocidos o con errores devuelven `null` en su posición.
      */
     getCotizaciones(tickers: string[]): Observable<CotizacionActivo[]> {
+        tickers = [...new Set(tickers.map((t) => t.toUpperCase()))];
         if (!tickers.length) return of([]);
 
         const calls: Observable<CotizacionActivo | null>[] = tickers.map((ticker) =>
@@ -92,13 +107,15 @@ export class MarketDataService {
                 const prev = meta.chartPreviousClose ?? meta.previousClose ?? meta.regularMarketPrice;
                 const varPct = meta.regularMarketChangePercent
                     ?? ((meta.regularMarketPrice - prev) / prev) * 100;
-                const varAbs = meta.regularMarketPrice - prev;
+                const { factor, moneda } = normalizarMoneda(meta.currency);
+                const varAbs = (meta.regularMarketPrice - prev) * factor;
 
                 return {
-                    ticker: meta.symbol,
+                    // El ticker pedido, no meta.symbol: Yahoo responde a USDEUR=X como "EUR=X" y no casaría.
+                    ticker: ticker.toUpperCase(),
                     nombre: meta.shortName ?? meta.longName ?? meta.symbol,
-                    precioActual: meta.regularMarketPrice,
-                    moneda: meta.currency,
+                    precioActual: meta.regularMarketPrice * factor,
+                    moneda,
                     variacion24h: varPct,
                     variacion24hAbsoluta: varAbs,
                     ultimaActualizacion: new Date()

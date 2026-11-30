@@ -1,6 +1,7 @@
 import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
 import { ApplicationConfig, isDevMode, LOCALE_ID } from '@angular/core';
-import { provideRouter, withEnabledBlockingInitialNavigation, withInMemoryScrolling, withPreloading, PreloadAllModules, withViewTransitions } from '@angular/router';
+import { provideRouter, withEnabledBlockingInitialNavigation, withInMemoryScrolling, withPreloading, PreloadAllModules, withViewTransitions, TitleStrategy } from '@angular/router';
+import { SeoTitleStrategy } from './app/core/seo/seo-title.strategy';
 import Aura from '@primeuix/themes/aura';
 import { definePreset } from '@primeuix/themes';
 import { kashThemeOverrides } from './app/layout/kash-theme';
@@ -30,6 +31,7 @@ export const appConfig: ApplicationConfig = {
             withPreloading(PreloadAllModules),
             withViewTransitions({ skipInitialTransition: true })
         ),
+        { provide: TitleStrategy, useClass: SeoTitleStrategy },
         provideHttpClient(
             withFetch(),
             withInterceptors([

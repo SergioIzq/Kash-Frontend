@@ -1,0 +1,30 @@
+User-agent: *
+Allow: /$
+Allow: /auth/login
+Allow: /auth/register
+Allow: /legal/
+
+# Zona privada (requiere sesión) y páginas sin valor para buscadores
+Disallow: /alta-rapida
+Disallow: /gastos
+Disallow: /ingresos
+Disallow: /movimientos
+Disallow: /reglas-categorizacion
+Disallow: /cuentas
+Disallow: /formas-pago
+Disallow: /clientes
+Disallow: /proveedores
+Disallow: /personas
+Disallow: /categorias
+Disallow: /conceptos
+Disallow: /traspasos
+Disallow: /inversiones
+Disallow: /reportes
+Disallow: /ayuda
+Disallow: /auth/my-profile
+Disallow: /auth/confirmar-email
+Disallow: /auth/forgot-password
+Disallow: /auth/reset-password
+Disallow: /v8/
+
+Sitemap: https://kash.sergioizq.com/sitemap.xml

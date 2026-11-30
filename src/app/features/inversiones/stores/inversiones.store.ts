@@ -1,18 +1,20 @@
 import { computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
-import { pipe, switchMap, tap, firstValueFrom, Subscription } from 'rxjs';
+import { pipe, switchMap, tap, firstValueFrom, Subscription, of, map } from 'rxjs';
 import { tapResponse } from '@ngrx/operators';
 import { InversionService } from '@/core/services/api/inversion.service';
-import { MarketDataService, CotizacionActivo } from '../services/market-data.service';
+import { MarketDataService, CotizacionActivo, normalizarMoneda, tickerTipoCambio } from '../services/market-data.service';
 import { RealtimeMarketDataService } from '../services/realtime-market-data.service';
 import { PortfolioPerformanceService, RendimientoPeriodo, PortfolioChartData, PeriodoKey } from '../services/portfolio-performance.service';
-import { Inversion, InversionCreate, InversionConPrecio, ResumenPortfolio, TIPOS_INVERSION_CONFIG, BrokerFormat, ImportarExtractoResult } from '@/core/models/inversion.model';
+import { Inversion, InversionCreate, InversionConPrecio, ResumenPortfolio, BrokerFormat, ImportarExtractoResult } from '@/core/models/inversion.model';
 import { HttpErrorLike } from '@/core/models/error-response.model';
 
 interface InversionesState {
     inversiones: Inversion[];
     cotizaciones: Record<string, CotizacionActivo>;
+    /** Tipos de cambio por ticker de Yahoo (USDEUR=X → 0,86…). */
+    tiposCambio: Record<string, number>;
     rendimientos: RendimientoPeriodo[];
     chartData: PortfolioChartData | null;
     selectedPeriodo: PeriodoKey;
@@ -27,9 +29,45 @@ interface InversionesState {
     lastPricesUpdated: number | null;
 }
 
+/**
+ * Tickers con cotización de mercado, sin repetir. Cada compra es una fila (p. ej. una aportación mensual
+ * al mismo ETF), así que sin deduplicar se pedía el mismo precio a Yahoo una vez por compra.
+ */
+function tickersDeMercado(inversiones: Inversion[]): string[] {
+    return [...new Set(
+        inversiones
+            .filter((inv) => inv.tipo !== 'mercado_privado' && inv.ticker)
+            .map((inv) => inv.ticker.toUpperCase())
+    )];
+}
+
+/**
+ * Factor para pasar el precio de mercado (en la moneda en la que cotiza) a la moneda de la inversión.
+ * Algunos ETF que compras en euros cotizan en USD en Yahoo (VHYA.L, PHYMF…): sin convertir, su valor
+ * se sumaba como si fueran euros. Devuelve null si aún no se tiene el tipo de cambio.
+ */
+function factorCambio(monedaCotizacion: string | undefined, monedaInversion: string | undefined, tiposCambio: Record<string, number>): number | null {
+    const desde = (monedaCotizacion ?? '').toUpperCase();
+    const hasta = (monedaInversion ?? '').toUpperCase();
+    if (!desde || !hasta || desde === hasta) return 1;
+    return tiposCambio[tickerTipoCambio(desde, hasta)] ?? null;
+}
+
+/** Pares de divisas que hacen falta para valorar las posiciones con las cotizaciones dadas. */
+function paresNecesarios(inversiones: Inversion[], cotizaciones: Record<string, CotizacionActivo>): string[] {
+    const pares = new Set<string>();
+    for (const inv of inversiones) {
+        const desde = cotizaciones[inv.ticker?.toUpperCase()]?.moneda?.toUpperCase();
+        const hasta = inv.moneda?.toUpperCase();
+        if (desde && hasta && desde !== hasta) pares.add(tickerTipoCambio(desde, hasta));
+    }
+    return [...pares];
+}
+
 const initialState: InversionesState = {
     inversiones: [],
     cotizaciones: {},
+    tiposCambio: {},
     rendimientos: [],
     chartData: null,
     selectedPeriodo: '1M',
@@ -53,13 +91,15 @@ export const InversionesStore = signalStore(
         inversionesConPrecio: computed((): InversionConPrecio[] => {
             const inversiones = store.inversiones();
             const cotizaciones = store.cotizaciones();
+            const tiposCambio = store.tiposCambio();
             const pricesLoading = store.pricesLoading();
 
             return inversiones.map((inv) => {
                 const cot = cotizaciones[inv.ticker.toUpperCase()];
                 const valorInvertido = inv.cantidad * inv.precioCompra;
+                const factor = cot ? factorCambio(cot.moneda, inv.moneda, tiposCambio) : null;
 
-                if (!cot) {
+                if (!cot || factor === null) {
                     // No hay precio de mercado todavía
                     const sinPrecio = inv.tipo === 'mercado_privado';
                     return {
@@ -76,7 +116,7 @@ export const InversionesStore = signalStore(
                     };
                 }
 
-                const precioActual = cot.precioActual;
+                const precioActual = cot.precioActual * factor;
                 const valorActual = inv.cantidad * precioActual;
                 const gananciaAbsoluta = valorActual - valorInvertido;
                 const gananciaPorcentaje = ((precioActual - inv.precioCompra) / inv.precioCompra) * 100;
@@ -89,11 +129,32 @@ export const InversionesStore = signalStore(
                     gananciaAbsoluta,
                     gananciaPorcentaje,
                     variacion24h: cot.variacion24h,
-                    variacion24hAbsoluta: cot.variacion24hAbsoluta * inv.cantidad,
+                    variacion24hAbsoluta: cot.variacion24hAbsoluta * factor * inv.cantidad,
                     cargandoPrecio: false,
                     ultimaActualizacion: cot.ultimaActualizacion
                 };
             });
+        }),
+
+        /**
+         * Para la gráfica: precio actual y factor de cambio por ticker, ya en la moneda de la inversión
+         * (el histórico de Yahoo viene en la moneda de cotización).
+         */
+        preciosParaGrafica: computed((): { precios: Record<string, number>; factores: Record<string, number> } => {
+            const cotizaciones = store.cotizaciones();
+            const tiposCambio = store.tiposCambio();
+            const precios: Record<string, number> = {};
+            const factores: Record<string, number> = {};
+            for (const inv of store.inversiones()) {
+                const ticker = inv.ticker?.toUpperCase();
+                const cot = ticker ? cotizaciones[ticker] : undefined;
+                if (!cot || ticker in factores) continue;
+                const factor = factorCambio(cot.moneda, inv.moneda, tiposCambio);
+                if (factor === null) continue;
+                factores[ticker] = factor;
+                precios[ticker] = cot.precioActual * factor;
+            }
+            return { precios, factores };
         }),
 
         hasData: computed(() => store.inversiones().length > 0)
@@ -126,31 +187,6 @@ export const InversionesStore = signalStore(
                 variacion24hPorcentaje,
                 cantidadPosiciones: posiciones.length
             };
-        }),
-
-        /** Distribución del valor actual por tipo de activo (para gráfico donut) */
-        distribucionPorTipo: computed((): { labels: string[]; data: number[]; colors: string[] } => {
-            const posiciones = store.inversionesConPrecio();
-            const grouped: Record<string, number> = {};
-
-            for (const pos of posiciones) {
-                const valor = pos.valorActual ?? pos.valorInvertido;
-                grouped[pos.tipo] = (grouped[pos.tipo] ?? 0) + valor;
-            }
-
-            const sortedEntries = Object.entries(grouped).sort(([, a], [, b]) => b - a);
-            const labels: string[] = [];
-            const data: number[] = [];
-            const colors: string[] = [];
-
-            for (const [tipo, valor] of sortedEntries) {
-                const config = TIPOS_INVERSION_CONFIG.find((t) => t.value === tipo);
-                labels.push(config?.label ?? tipo);
-                data.push(Math.round(valor * 100) / 100);
-                colors.push(config?.color ?? '#6B7280');
-            }
-
-            return { labels, data, colors };
         })
     })),
 
@@ -178,33 +214,27 @@ export const InversionesStore = signalStore(
 
         refreshPrices: rxMethod<void>(
             pipe(
-                tap(() => {
-                    const tickers = store
-                        .inversiones()
-                        .filter((inv) => inv.tipo !== 'mercado_privado' && inv.ticker)
-                        .map((inv) => inv.ticker.toUpperCase());
-
-                    if (!tickers.length) return;
-
-                    patchState(store, { pricesLoading: true });
-                }),
                 switchMap(() => {
-                    const tickers = store
-                        .inversiones()
-                        .filter((inv) => inv.tipo !== 'mercado_privado' && inv.ticker)
-                        .map((inv) => inv.ticker.toUpperCase());
-
+                    const tickers = tickersDeMercado(store.inversiones());
                     if (!tickers.length) return [[]];
+                    patchState(store, { pricesLoading: true });
 
                     return marketDataService.getCotizaciones(tickers).pipe(
+                        // Con las cotizaciones se sabe en qué moneda viene cada una: se piden solo los tipos de cambio necesarios.
+                        switchMap((lista) => {
+                            const cotizaciones: Record<string, CotizacionActivo> = {};
+                            for (const c of lista) cotizaciones[c.ticker.toUpperCase()] = c;
+                            const pares = paresNecesarios(store.inversiones(), cotizaciones);
+                            if (!pares.length) return of({ cotizaciones, cambios: [] as CotizacionActivo[] });
+                            return marketDataService.getCotizaciones(pares).pipe(map((cambios) => ({ cotizaciones, cambios })));
+                        }),
                         tapResponse({
-                            next: (cotizaciones) => {
-                                const map: Record<string, CotizacionActivo> = {};
-                                for (const c of cotizaciones) {
-                                    map[c.ticker.toUpperCase()] = c;
-                                }
+                            next: ({ cotizaciones, cambios }) => {
+                                const tiposCambio = { ...store.tiposCambio() };
+                                for (const c of cambios) tiposCambio[c.ticker.toUpperCase()] = c.precioActual;
                                 patchState(store, {
-                                    cotizaciones: map,
+                                    cotizaciones,
+                                    tiposCambio,
                                     pricesLoading: false,
                                     lastPricesUpdated: Date.now()
                                 });
@@ -221,18 +251,14 @@ export const InversionesStore = signalStore(
                 tap(() => patchState(store, { rendimientosLoading: true })),
                 switchMap(() => {
                     const inversiones = store.inversiones().filter((inv) => inv.tipo !== 'mercado_privado');
-                    const cotizaciones = store.cotizaciones();
-                    const preciosActuales: Record<string, number> = {};
-                    for (const [ticker, cot] of Object.entries(cotizaciones)) {
-                        preciosActuales[ticker] = cot.precioActual;
-                    }
+                    const { precios: preciosActuales, factores } = store.preciosParaGrafica();
 
                     if (!inversiones.length || !Object.keys(preciosActuales).length) {
                         patchState(store, { rendimientosLoading: false });
                         return [[]];
                     }
 
-                    return performanceService.getAllRendimientos(inversiones, preciosActuales).pipe(
+                    return performanceService.getAllRendimientos(inversiones, preciosActuales, factores).pipe(
                         tapResponse({
                             next: (rendimientos) => patchState(store, { rendimientos, rendimientosLoading: false }),
                             error: () => patchState(store, { rendimientosLoading: false })
@@ -247,11 +273,7 @@ export const InversionesStore = signalStore(
                 tap((periodo) => patchState(store, { selectedPeriodo: periodo, chartLoading: true })),
                 switchMap((periodo) => {
                     const inversiones = store.inversiones().filter((inv) => inv.tipo !== 'mercado_privado');
-                    const cotizaciones = store.cotizaciones();
-                    const preciosActuales: Record<string, number> = {};
-                    for (const [ticker, cot] of Object.entries(cotizaciones)) {
-                        preciosActuales[ticker] = cot.precioActual;
-                    }
+                    const { precios: preciosActuales, factores } = store.preciosParaGrafica();
 
                     if (!inversiones.length || !Object.keys(preciosActuales).length) {
                         console.warn('[Portfolio] Gráfica no pedida: faltan inversiones de mercado o precios', { inversiones: inversiones.length, precios: Object.keys(preciosActuales) });
@@ -259,7 +281,7 @@ export const InversionesStore = signalStore(
                         return [null];
                     }
 
-                    return performanceService.getChartData(periodo, inversiones, preciosActuales).pipe(
+                    return performanceService.getChartData(periodo, inversiones, preciosActuales, factores).pipe(
                         tapResponse({
                             next: (chartData) => patchState(store, { chartData, chartLoading: false }),
                             error: () => patchState(store, { chartLoading: false })
@@ -345,11 +367,7 @@ export const InversionesStore = signalStore(
 
         /** Inicia la conexión WebSocket de tiempo real para los tickers del portfolio. */
         startRealtime(): void {
-            const tickers = store
-                .inversiones()
-                .filter((inv) => inv.tipo !== 'mercado_privado' && inv.ticker)
-                .map((inv) => inv.ticker.toUpperCase());
-
+            const tickers = tickersDeMercado(store.inversiones());
             if (!tickers.length) return;
 
             // Desuscribirse si ya había una conexión previa
@@ -365,13 +383,17 @@ export const InversionesStore = signalStore(
             rtSub = realtimeService.suscribir(tickers).subscribe((cotizacion) => {
                 const current = { ...store.cotizaciones() };
                 const prev = current[cotizacion.ticker];
+                // El WebSocket manda los valores de Londres en peniques, igual que el REST: se normalizan igual.
+                const { factor, moneda } = cotizacion.moneda
+                    ? normalizarMoneda(cotizacion.moneda)
+                    : { factor: 1, moneda: prev?.moneda ?? '' };
                 current[cotizacion.ticker] = {
                     ticker:              cotizacion.ticker,
                     nombre:              cotizacion.nombre  ?? prev?.nombre  ?? cotizacion.ticker,
-                    precioActual:        cotizacion.precioActual,
-                    moneda:              cotizacion.moneda  ?? prev?.moneda  ?? '',
+                    precioActual:        cotizacion.precioActual * factor,
+                    moneda,
                     variacion24h:        cotizacion.variacion24h,
-                    variacion24hAbsoluta: cotizacion.variacion24hAbsoluta,
+                    variacion24hAbsoluta: cotizacion.variacion24hAbsoluta * factor,
                     ultimaActualizacion: cotizacion.ultimaActualizacion
                 };
                 patchState(store, { cotizaciones: current, lastPricesUpdated: Date.now() });

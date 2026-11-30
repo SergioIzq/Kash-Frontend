@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, forkJoin, of, timer } from 'rxjs';
 import { map, catchError, retry } from 'rxjs/operators';
 import { Inversion } from '@/core/models/inversion.model';
+import { normalizarMoneda } from './market-data.service';
 
 // ── Tipos públicos ──────────────────────────────────────────────────────────
 
@@ -13,8 +14,13 @@ export interface RendimientoPeriodo {
     label: string;
     gananciaAbsoluta: number;
     gananciaPorcentaje: number;
+    /** Valor al empezar el período de las posiciones que ya existían entonces. */
     valorInicio: number;
     valorFin: number;
+    /** Dinero invertido en compras hechas dentro del período (no cuenta como ganancia). */
+    aportaciones: number;
+    /** Capital medio expuesto en el período: denominador del % (Modified Dietz). */
+    baseCalculo: number;
 }
 
 export interface PortfolioChartData {
@@ -91,7 +97,9 @@ export class PortfolioPerformanceService {
     getChartData(
         periodo: PeriodoKey,
         inversiones: Inversion[],
-        cotizacionesActuales: Record<string, number>
+        cotizacionesActuales: Record<string, number>,
+        /** Factor de cambio por ticker a la moneda de la inversión (sin entrada = 1). */
+        factores: Record<string, number> = {}
     ): Observable<PortfolioChartData> {
         const config = PERIODOS.find((p) => p.key === periodo)!;
         const tickers = [...new Set(
@@ -109,7 +117,7 @@ export class PortfolioPerformanceService {
             map((results) => {
                 const hist: Record<string, YahooChartResult> = {};
                 tickers.forEach((t, i) => { if (results[i]) hist[t] = results[i]!; });
-                return this.buildChartData(periodo, inversiones, cotizacionesActuales, hist);
+                return this.buildChartData(periodo, inversiones, cotizacionesActuales, this.convertirMoneda(hist, factores));
             }),
             catchError((err) => {
                 console.error('[Portfolio] Error al construir la gráfica', err);
@@ -124,7 +132,8 @@ export class PortfolioPerformanceService {
      */
     getAllRendimientos(
         inversiones: Inversion[],
-        cotizacionesActuales: Record<string, number>
+        cotizacionesActuales: Record<string, number>,
+        factores: Record<string, number> = {}
     ): Observable<RendimientoPeriodo[]> {
         const tickers = [...new Set(
             inversiones
@@ -137,8 +146,9 @@ export class PortfolioPerformanceService {
             map((results) => {
                 const hist: Record<string, YahooChartResult> = {};
                 tickers.forEach((t, i) => { if (results[i]) hist[t] = results[i]!; });
+                const convertidos = this.convertirMoneda(hist, factores);
                 return PERIODOS.map((p) =>
-                    this.buildChartData(p.key, inversiones, cotizacionesActuales, hist).rendimiento
+                    this.buildChartData(p.key, inversiones, cotizacionesActuales, convertidos).rendimiento
                 );
             }),
             catchError(() => of([]))
@@ -146,6 +156,29 @@ export class PortfolioPerformanceService {
     }
 
     // ── Privado ─────────────────────────────────────────────────────────────
+
+    /**
+     * Pasa el histórico de la moneda de cotización a la de la inversión (USD → EUR, peniques → libras…),
+     * con el mismo factor que los precios actuales. Usa el tipo de cambio de hoy para todo el período:
+     * aproximado, pero evita sumar dólares como si fueran euros.
+     */
+    private convertirMoneda(histories: Record<string, YahooChartResult>, factores: Record<string, number>): Record<string, YahooChartResult> {
+        const resultado: Record<string, YahooChartResult> = {};
+        for (const [ticker, h] of Object.entries(histories)) {
+            const f = normalizarMoneda(h.meta?.currency).factor * (factores[ticker] ?? 1);
+            const escalar = (v: number | null | undefined) => (v == null ? v : v * f);
+            resultado[ticker] = f === 1 || !h.indicators?.quote?.[0]?.close ? h : {
+                ...h,
+                meta: {
+                    ...h.meta,
+                    chartPreviousClose: escalar(h.meta.chartPreviousClose) as number,
+                    regularMarketPreviousClose: escalar(h.meta.regularMarketPreviousClose) ?? undefined
+                },
+                indicators: { ...h.indicators, quote: [{ ...h.indicators.quote[0], close: h.indicators.quote[0].close.map((c) => escalar(c) ?? null) }] }
+            };
+        }
+        return resultado;
+    }
 
     private fetchOHLC(ticker: string, interval: string, range: string): Observable<YahooChartResult | null> {
         const url = `${this.yahooUrl}/${encodeURIComponent(ticker)}?interval=${interval}&range=${range}`;
@@ -263,29 +296,45 @@ export class PortfolioPerformanceService {
             }
         }
 
-        // Para 1D usamos el cierre oficial de ayer (chartPreviousClose) como base,
-        // no el primer candle intradía (apertura de hoy). El resto de períodos
-        // usan el primer punto histórico disponible.
-        let valorInicio = values[0] ?? 0;
-        if (periodo === '1D') {
-            let prevCloseTotal = 0;
-            let hasPrevClose = false;
-            for (const inv of inversiones) {
-                if (inv.tipo === 'mercado_privado') continue;
-                const ticker = inv.ticker.toUpperCase();
-                const prevClose = histories[ticker]?.meta?.chartPreviousClose
-                    ?? histories[ticker]?.meta?.regularMarketPreviousClose;
-                if (prevClose) {
-                    prevCloseTotal += inv.cantidad * prevClose;
-                    hasPrevClose = true;
-                }
+        // ── Rendimiento del período ──────────────────────────────────────────
+        // El dinero aportado durante el período (compras nuevas) NO es ganancia: si no se descuenta,
+        // cada aportación mensual aparece como beneficio. Por eso:
+        //   ganancia = valorFin − valorInicio − aportaciones
+        //   %        = ganancia / (valorInicio + Σ aportación × fracción del período invertida)   (Modified Dietz)
+        // valorInicio solo cuenta las posiciones que ya existían al empezar el período, a su precio de entonces
+        // (para 1D, el cierre oficial de ayer, no la apertura de hoy).
+        const iniciosMercado = Object.values(histories).map((h) => h.timestamp[0]);
+        const inicioTs = iniciosMercado.length ? Math.min(...iniciosMercado) : sortedTs[0];
+        const duracion = Math.max(1, ahoraTs - inicioTs);
+
+        let valorInicio = 0;
+        let aportaciones = 0;
+        let aportacionesPonderadas = 0;
+        for (const inv of inversiones) {
+            if (inv.tipo === 'mercado_privado') continue;
+            const ticker = inv.ticker.toUpperCase();
+            const comprada = compraTs(inv);
+
+            if (comprada > inicioTs) {
+                const importe = inv.cantidad * inv.precioCompra;
+                aportaciones += importe;
+                aportacionesPonderadas += importe * Math.max(0, Math.min(1, (ahoraTs - comprada) / duracion));
+                continue;
             }
-            if (hasPrevClose) valorInicio = Math.round(prevCloseTotal * 100) / 100;
+
+            const h = histories[ticker];
+            const primerCierre = h?.indicators.quote[0].close.find((c): c is number => c != null);
+            const precioInicio = (periodo === '1D' ? h?.meta?.chartPreviousClose ?? h?.meta?.regularMarketPreviousClose : undefined)
+                ?? primerCierre
+                ?? cotizacionesActuales[ticker];
+            if (precioInicio) valorInicio += inv.cantidad * precioInicio;
         }
+        valorInicio = Math.round(valorInicio * 100) / 100;
 
         const valorFin           = values[values.length - 1] ?? 0;
-        const gananciaAbsoluta   = valorFin - valorInicio;
-        const gananciaPorcentaje = valorInicio > 0 ? (gananciaAbsoluta / valorInicio) * 100 : 0;
+        const baseCalculo        = valorInicio + aportacionesPonderadas;
+        const gananciaAbsoluta   = valorFin - valorInicio - aportaciones;
+        const gananciaPorcentaje = baseCalculo > 0 ? (gananciaAbsoluta / baseCalculo) * 100 : 0;
 
         return {
             periodo,
@@ -295,7 +344,9 @@ export class PortfolioPerformanceService {
                 gananciaAbsoluta,
                 gananciaPorcentaje,
                 valorInicio,
-                valorFin
+                valorFin,
+                aportaciones,
+                baseCalculo
             },
             labels,
             values,
@@ -312,7 +363,9 @@ export class PortfolioPerformanceService {
                 gananciaAbsoluta: 0,
                 gananciaPorcentaje: 0,
                 valorInicio: 0,
-                valorFin: 0
+                valorFin: 0,
+                aportaciones: 0,
+                baseCalculo: 0
             },
             labels: [],
             values: [],
