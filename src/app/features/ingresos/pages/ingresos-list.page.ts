@@ -24,10 +24,15 @@ import { HttpErrorLike } from '@/core/models/error-response.model';
 import { IngresoFormModalComponent } from '../components/ingreso-form-modal.component';
 import { BasePageComponent, BasePageTemplateComponent, HelpGlossaryComponent, GlossaryConfig, ListLazyLoadEvent } from '@sergioizq/ngx-crud-ui';
 import { DataViewModule } from 'primeng/dataview';
+import { PopoverModule } from 'primeng/popover';
+import { TooltipModule } from 'primeng/tooltip';
+import { Menu, MenuModule } from 'primeng/menu';
+import { MenuItem } from 'primeng/api';
 import { LayoutService } from '@/layout/service/layout.service';
 import { TransaccionesHabitualesChipsComponent, TransaccionHabitualSeleccionada, ExportarExcelDialogComponent, ExportarExcelFiltros } from '@/shared/components';
 import { IngresoService } from '@/core/services/api/ingreso.service';
 import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
+import { DeshacerService } from '@/shared/components/deshacer-toast.component';
 import { calcularRangoFecha, FiltroPeriodoRapido } from '@/shared/utils/rango-fecha.util';
 import { guardarPreferencias, leerPreferencias, valoresUnicos } from '@/shared/utils/preferencias-listado.util';
 
@@ -49,6 +54,9 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
         IconFieldModule,
         SkeletonModule,
         DataViewModule,
+        TooltipModule,
+        MenuModule,
+        PopoverModule,
         DatePickerModule,
         SelectButtonModule,
         SelectModule,
@@ -82,34 +90,33 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
     `],
     template: `
         <ngxc-base-page-template [loading]="vista() === 'historial' && ingresosStore.loading() && ingresosStore.ingresos().length === 0" [skeletonType]="'table'">
-            <div class="card surface-ground px-4 py-5 md:px-6 lg:px-8">
-                <div class="surface-card shadow-2 border-round p-6">
+            <div class="card surface-ground px-2 py-3 md:px-6 md:py-5 lg:px-8">
+                <div class="surface-card shadow-2 border-round p-4 md:p-6">
                     <app-transacciones-habituales-chips tipo="ingreso" [refresco]="habitualesRefresco()" (seleccionar)="onHabitualSeleccionado($event)" />
 
-                    <p-toolbar styleClass="mb-6 gap-2 p-6">
+                    <p-toolbar styleClass="mb-4 gap-2 p-3 md:p-4">
                         <ng-template #start>
-                            <p-button label="Nuevo Ingreso" icon="pi pi-plus" severity="secondary" class="mr-2" (onClick)="openNew()" />
+                            @if (!layout.isMobileView()) {
+                                <p-button label="Nuevo ingreso" icon="pi pi-plus" class="mr-3" (onClick)="openNew()" />
+                            }
+                            <p-selectbutton [options]="vistas" optionLabel="label" optionValue="value" [ngModel]="vista()" (ngModelChange)="vista.set($event)" [allowEmpty]="false" />
                         </ng-template>
 
                         <ng-template #end>
                             <ngxc-help-glossary [config]="glossary" class="mr-2" />
-                            <p-button icon="pi pi-refresh" severity="secondary" outlined (onClick)="refreshTable()" pTooltip="Actualizar" class="mr-2" />
-                            <p-button label="Exportar" icon="pi pi-upload" severity="secondary" (onClick)="exportarDialogVisible.set(true)" />
+                            <p-button icon="pi pi-refresh" severity="secondary" [text]="true" [rounded]="true" (onClick)="refreshTable()" pTooltip="Actualizar" ariaLabel="Actualizar" class="mr-1" />
+                            <p-button label="Exportar" icon="pi pi-upload" severity="secondary" [outlined]="true" (onClick)="exportarDialogVisible.set(true)" />
                         </ng-template>
                     </p-toolbar>
 
-                    <div class="mb-4">
-                        <p-selectbutton [options]="vistas" optionLabel="label" optionValue="value" [ngModel]="vista()" (ngModelChange)="vista.set($event)" [allowEmpty]="false" />
-                    </div>
-
                     @if (vista() === 'periodo') {
-                    <div class="mb-6">
-                        <div class="flex flex-col md:flex-row md:items-center gap-3 mb-3">
+                    <div class="mb-2">
+                        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
                             <h5 class="m-0 font-semibold text-lg">Movimientos</h5>
                             <div class="flex flex-wrap items-center gap-2">
-                                <p-button label="Hoy" size="small" [outlined]="filtroPeriodoActivo() !== 'hoy'" (onClick)="seleccionarFiltroPeriodo('hoy')" />
-                                <p-button label="Esta semana" size="small" [outlined]="filtroPeriodoActivo() !== 'semana'" (onClick)="seleccionarFiltroPeriodo('semana')" />
-                                <p-button label="Este mes" size="small" [outlined]="filtroPeriodoActivo() !== 'mes'" (onClick)="seleccionarFiltroPeriodo('mes')" />
+                                <p-button label="Hoy" size="small" [rounded]="true" [outlined]="filtroPeriodoActivo() !== 'hoy'" (onClick)="seleccionarFiltroPeriodo('hoy')" />
+                                <p-button label="Esta semana" size="small" [rounded]="true" [outlined]="filtroPeriodoActivo() !== 'semana'" (onClick)="seleccionarFiltroPeriodo('semana')" />
+                                <p-button label="Este mes" size="small" [rounded]="true" [outlined]="filtroPeriodoActivo() !== 'mes'" (onClick)="seleccionarFiltroPeriodo('mes')" />
                                 <p-datePicker
                                     [ngModel]="rangoPersonalizado()"
                                     (ngModelChange)="onRangoPersonalizadoChange($event)"
@@ -124,15 +131,55 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
                             </div>
                         </div>
 
-                        <div class="flex flex-wrap items-center gap-2 mb-3">
-                            <p-select [options]="categoriasPeriodo()" [ngModel]="filtroCategoria()" (ngModelChange)="filtroCategoria.set($event)" [showClear]="true" placeholder="Categoría" styleClass="w-full md:w-48" appendTo="body" />
-                            <p-select [options]="cuentasPeriodo()" [ngModel]="filtroCuenta()" (ngModelChange)="filtroCuenta.set($event)" [showClear]="true" placeholder="Cuenta" styleClass="w-full md:w-48" appendTo="body" />
-                            <p-inputnumber [ngModel]="importeMin()" (ngModelChange)="importeMin.set($event)" mode="currency" currency="EUR" locale="es-ES" placeholder="Importe mín." inputStyleClass="w-full md:w-32" />
-                            <p-inputnumber [ngModel]="importeMax()" (ngModelChange)="importeMax.set($event)" mode="currency" currency="EUR" locale="es-ES" placeholder="Importe máx." inputStyleClass="w-full md:w-32" />
-                            @if (hayFiltros()) {
-                                <p-button label="Limpiar filtros" icon="pi pi-filter-slash" [text]="true" size="small" (onClick)="limpiarFiltros()" />
+                        <div class="grid grid-cols-3 gap-2 md:gap-3 mb-4">
+                            <div class="kash-kpi">
+                                <span class="kash-kpi-label">{{ hayFiltros() ? 'Total filtrado' : 'Total' }}</span>
+                                <span class="kash-kpi-value text-green-500">+ {{ sumaPeriodoFiltrada() | hideAmount:'currency' }}</span>
+                            </div>
+                            <div class="kash-kpi">
+                                <span class="kash-kpi-label">Movimientos</span>
+                                <span class="kash-kpi-value">{{ movimientosFiltrados().length }}</span>
+                            </div>
+                            <div class="kash-kpi">
+                                <span class="kash-kpi-label">Ingreso medio</span>
+                                <span class="kash-kpi-value">{{ mediaPeriodo() | hideAmount:'currency' }}</span>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2 mb-4">
+                            <p-button label="Filtros" icon="pi pi-sliders-h" severity="secondary" [outlined]="!hayFiltros()" size="small" [rounded]="true" [badge]="numFiltros() ? '' + numFiltros() : undefined" (onClick)="filtrosPop.toggle($event)" />
+                            @if (filtroCategoria()) {
+                                <span class="kash-chip kash-chip-filter"><i class="pi pi-tag"></i>{{ filtroCategoria() }}<button type="button" aria-label="Quitar filtro de categoría" (click)="filtroCategoria.set(null)"><i class="pi pi-times"></i></button></span>
+                            }
+                            @if (filtroCuenta()) {
+                                <span class="kash-chip kash-chip-filter"><i class="pi pi-wallet"></i>{{ filtroCuenta() }}<button type="button" aria-label="Quitar filtro de cuenta" (click)="filtroCuenta.set(null)"><i class="pi pi-times"></i></button></span>
+                            }
+                            @if (importeMin() != null) {
+                                <span class="kash-chip kash-chip-filter">≥ {{ importeMin() | currency: 'EUR' }}<button type="button" aria-label="Quitar importe mínimo" (click)="importeMin.set(null)"><i class="pi pi-times"></i></button></span>
+                            }
+                            @if (importeMax() != null) {
+                                <span class="kash-chip kash-chip-filter">≤ {{ importeMax() | currency: 'EUR' }}<button type="button" aria-label="Quitar importe máximo" (click)="importeMax.set(null)"><i class="pi pi-times"></i></button></span>
+                            }
+                            @if (numFiltros() > 1) {
+                                <p-button label="Limpiar todo" [text]="true" size="small" (onClick)="limpiarFiltros()" />
                             }
                         </div>
+
+                        <p-popover #filtrosPop appendTo="body">
+                            <div class="flex flex-col gap-3 w-72">
+                                <span class="font-semibold">Filtrar movimientos</span>
+                                <p-select [options]="categoriasPeriodo()" [ngModel]="filtroCategoria()" (ngModelChange)="filtroCategoria.set($event)" [showClear]="true" placeholder="Categoría" styleClass="w-full" appendTo="body" />
+                                <p-select [options]="cuentasPeriodo()" [ngModel]="filtroCuenta()" (ngModelChange)="filtroCuenta.set($event)" [showClear]="true" placeholder="Cuenta" styleClass="w-full" appendTo="body" />
+                                <div class="grid grid-cols-2 gap-2">
+                                    <p-inputnumber [ngModel]="importeMin()" (ngModelChange)="importeMin.set($event)" mode="currency" currency="EUR" locale="es-ES" placeholder="Mínimo" inputStyleClass="w-full" />
+                                    <p-inputnumber [ngModel]="importeMax()" (ngModelChange)="importeMax.set($event)" mode="currency" currency="EUR" locale="es-ES" placeholder="Máximo" inputStyleClass="w-full" />
+                                </div>
+                                <div class="flex justify-between">
+                                    <p-button label="Limpiar" [text]="true" size="small" [disabled]="!hayFiltros()" (onClick)="limpiarFiltros()" />
+                                    <p-button label="Listo" size="small" (onClick)="filtrosPop.hide()" />
+                                </div>
+                            </div>
+                        </p-popover>
 
                         @if (!layout.isMobileView()) {
                         <div class="overflow-x-auto">
@@ -142,8 +189,8 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
                                 [rows]="10"
                                 [loading]="ingresosStore.loadingMovimientosPeriodo()"
                                 [loadingIcon]="'none'"
-                                [tableStyle]="{ 'min-width': '75rem' }"
-                                styleClass="p-datatable-gridlines p-datatable-loading-icon-none"
+                                [tableStyle]="{ 'min-width': '56rem' }"
+                                styleClass="kash-table p-datatable-loading-icon-none"
                                 [rowHover]="true"
                                 dataKey="id"
                                 currentPageReportTemplate="Mostrando {first} a {last} de {totalRecords} movimientos"
@@ -154,136 +201,38 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
                             >
                                 <ng-template #header>
                                     <tr>
-                                        <th pSortableColumn="fecha" style="min-width:10rem; padding: 1rem">
-                                            Fecha
-                                            <p-sortIcon field="fecha" />
-                                        </th>
-                                        <th pSortableColumn="personaNombre" style="min-width:12rem">
-                                            Persona
-                                            <p-sortIcon field="personaNombre" />
-                                        </th>
-                                        <th pSortableColumn="formaPagoNombre" style="min-width:12rem">
-                                            Forma de Pago
-                                            <p-sortIcon field="formaPagoNombre" />
-                                        </th>
-                                        <th pSortableColumn="clienteNombre" style="min-width:12rem">
-                                            Cliente
-                                            <p-sortIcon field="clienteNombre" />
-                                        </th>
-                                        <th pSortableColumn="conceptoNombre" style="min-width:14rem">
-                                            Concepto
-                                            <p-sortIcon field="conceptoNombre" />
-                                        </th>
-                                        <th pSortableColumn="cuentaNombre" style="min-width:12rem">
-                                            Cuenta
-                                            <p-sortIcon field="cuentaNombre" />
-                                        </th>
-                                        <th pSortableColumn="importe" style="min-width:10rem">
-                                            Importe
-                                            <p-sortIcon field="importe" />
-                                        </th>
-                                        <th style="min-width:11rem">Acciones</th>
+                                        <th pSortableColumn="fecha" style="width: 7rem">Fecha <p-sortIcon field="fecha" /></th>
+                                        <th pSortableColumn="conceptoNombre">Concepto <p-sortIcon field="conceptoNombre" /></th>
+                                        <th pSortableColumn="cuentaNombre" style="width: 11rem">Cuenta <p-sortIcon field="cuentaNombre" /></th>
+                                        <th>Detalles</th>
+                                        <th pSortableColumn="importe" class="text-right" style="width: 9rem">Importe <p-sortIcon field="importe" /></th>
+                                        <th style="width: 8.5rem"><span class="sr-only">Acciones</span></th>
                                     </tr>
                                 </ng-template>
-
                                 <ng-template #body let-ingreso>
-                                    <tr>
-                                        <td style="padding: 1rem">{{ ingreso.fecha | date: 'dd/MM/yyyy' }}</td>
-                                        <td>{{ ingreso.personaNombre || '-' }}</td>
-                                        <td>{{ ingreso.formaPagoNombre || '-' }}</td>
-                                        <td>{{ ingreso.clienteNombre || '-' }}</td>
-                                        <td style="padding: 1rem">
-                                            <div class="flex flex-col">
-                                                <span class="font-semibold">{{ ingreso.conceptoNombre }}</span>
-                                                @if (ingreso.descripcion) {
-                                                    <small class="text-500">{{ ingreso.descripcion }}</small>
-                                                }
-                                            </div>
-                                        </td>
-                                        <td>{{ ingreso.cuentaNombre || '-' }}</td>
-                                        <td>
-                                            <span class="font-bold text-green-500">+ {{ ingreso.importe | hideAmount:'currency' }}</span>
-                                        </td>
-                                        <td>
-                                            <div class="flex flex-nowrap gap-2">
-                                                <p-button icon="pi pi-pencil" [rounded]="true" [outlined]="true" (click)="editIngreso(ingreso)" pTooltip="Editar" />
-                                                <p-button icon="pi pi-copy" severity="secondary" [rounded]="true" [outlined]="true" (click)="duplicarIngreso(ingreso)" pTooltip="Duplicar con fecha de hoy" />
-                                                <p-button icon="pi pi-trash" severity="danger" [rounded]="true" [outlined]="true" (click)="deleteIngreso(ingreso)" />
-                                            </div>
-                                        </td>
+                                    <tr class="cursor-pointer" (click)="editIngreso(ingreso)">
+                                        <ng-container *ngTemplateOutlet="celdasIngreso; context: { $implicit: ingreso }" />
                                     </tr>
                                 </ng-template>
-
                                 <ng-template #emptymessage>
-                                    <tr>
-                                        <td colspan="8" style="padding: 2rem">
-                                            <div class="text-center py-6">
-                                                <i class="pi pi-calendar-times text-500 text-4xl mb-3"></i>
-                                                <p class="text-900 font-semibold mb-1">No hay movimientos en este periodo</p>
-                                            </div>
-                                        </td>
-                                    </tr>
+                                    <tr><td colspan="6"><ng-container *ngTemplateOutlet="vacioIngreso; context: { $implicit: 'No hay ingresos en este periodo' }" /></td></tr>
                                 </ng-template>
                             </p-table>
                         </div>
                         } @else {
                         <p-dataView styleClass="kash-mobile-dataview" [value]="movimientosFiltrados()" [rows]="10" [paginator]="true" [loading]="ingresosStore.loadingMovimientosPeriodo()" [showCurrentPageReport]="true" currentPageReportTemplate="{first}-{last} de {totalRecords}">
                             <ng-template #list let-movimientos>
-                                <div class="flex flex-col gap-4 pt-4">
+                                <div class="kash-list">
                                     @for (ingreso of movimientos; track ingreso.id) {
-                                        <div class="surface-card rounded-xl border border-surface-200 dark:border-surface-700 border-l-4 border-l-green-500 shadow-sm p-4">
-                                            <div class="flex justify-between items-start gap-3 pb-3 border-b border-surface-200 dark:border-surface-700">
-                                                <div class="flex flex-col min-w-0">
-                                                    <span class="font-semibold text-base text-900 truncate">{{ ingreso.conceptoNombre }}</span>
-                                                    <span class="text-xs text-500 flex items-center gap-1 mt-1">
-                                                        <i class="pi pi-calendar" style="font-size: 0.75rem"></i>{{ ingreso.fecha | date: 'dd/MM/yyyy' }}
-                                                    </span>
-                                                </div>
-                                                <span class="font-bold text-green-500 text-lg whitespace-nowrap">+ {{ ingreso.importe | hideAmount:'currency' }}</span>
-                                            </div>
-
-                                            <div class="grid grid-cols-2 gap-x-4 gap-y-3 py-3">
-                                                <div class="flex flex-col gap-1 min-w-0">
-                                                    <span class="text-xs text-400 uppercase tracking-wide"><i class="pi pi-user mr-1"></i>Cliente</span>
-                                                    <span class="text-sm text-700 truncate">{{ ingreso.clienteNombre || '—' }}</span>
-                                                </div>
-                                                <div class="flex flex-col gap-1 min-w-0">
-                                                    <span class="text-xs text-400 uppercase tracking-wide"><i class="pi pi-id-card mr-1"></i>Persona</span>
-                                                    <span class="text-sm text-700 truncate">{{ ingreso.personaNombre || '—' }}</span>
-                                                </div>
-                                                <div class="flex flex-col gap-1 min-w-0">
-                                                    <span class="text-xs text-400 uppercase tracking-wide"><i class="pi pi-credit-card mr-1"></i>Forma de Pago</span>
-                                                    <span class="text-sm text-700 truncate">{{ ingreso.formaPagoNombre || '—' }}</span>
-                                                </div>
-                                                <div class="flex flex-col gap-1 min-w-0">
-                                                    <span class="text-xs text-400 uppercase tracking-wide"><i class="pi pi-wallet mr-1"></i>Cuenta</span>
-                                                    <span class="text-sm text-700 truncate">{{ ingreso.cuentaNombre || '—' }}</span>
-                                                </div>
-                                            </div>
-
-                                            <div class="grid grid-cols-3 gap-2 pt-3 border-t border-surface-200 dark:border-surface-700">
-                                                <p-button icon="pi pi-pencil" severity="secondary" [outlined]="true" size="small" class="w-full" styleClass="w-full" ariaLabel="Editar" (click)="editIngreso(ingreso)" />
-                                                <p-button icon="pi pi-copy" severity="secondary" [outlined]="true" size="small" class="w-full" styleClass="w-full" ariaLabel="Duplicar" (click)="duplicarIngreso(ingreso)" />
-                                                <p-button icon="pi pi-trash" severity="danger" [outlined]="true" size="small" class="w-full" styleClass="w-full" ariaLabel="Eliminar" (click)="deleteIngreso(ingreso)" />
-                                            </div>
-                                        </div>
+                                        <ng-container *ngTemplateOutlet="tarjetaIngreso; context: { $implicit: ingreso }" />
                                     }
                                 </div>
                             </ng-template>
-
                             <ng-template #empty>
-                                <div class="text-center py-6">
-                                    <i class="pi pi-calendar-times text-500 text-4xl mb-3"></i>
-                                    <p class="text-900 font-semibold mb-1">No hay movimientos en este periodo</p>
-                                </div>
+                                <ng-container *ngTemplateOutlet="vacioIngreso; context: { $implicit: 'No hay ingresos en este periodo' }" />
                             </ng-template>
                         </p-dataView>
                         }
-
-                        <div class="flex justify-end mt-3 pt-3 border-t surface-border">
-                            <span class="text-600 mr-2">{{ hayFiltros() ? 'Total filtrado:' : 'Total del periodo:' }}</span>
-                            <span class="font-bold text-green-500">+ {{ sumaPeriodoFiltrada() | hideAmount:'currency' }}</span>
-                        </div>
                     </div>
                     } @else {
 
@@ -299,8 +248,8 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
                         [loading]="ingresosStore.loading()"
                         [loadingIcon]="'none'"
                         [globalFilterFields]="['conceptoNombre', 'categoriaNombre', 'proveedorNombre', 'descripcion']"
-                        [tableStyle]="{ 'min-width': '75rem' }"
-                        styleClass="p-datatable-gridlines p-datatable-loading-icon-none"
+                        [tableStyle]="{ 'min-width': '56rem' }"
+                        styleClass="kash-table p-datatable-loading-icon-none"
                         [selection]="selectedIngresos()"
                         (selectionChange)="selectedIngresos.set($event)"
                         [rowHover]="true"
@@ -312,112 +261,41 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
                         [sortOrder]="-1"
                     >
                         <ng-template #caption>
-                            <div class="flex flex-col md:flex-row items-center justify-between gap-3 py-3 px-4">
-                                <h5 class="m-0 font-semibold text-xl">Gestión de Ingresos</h5>
+                            <div class="flex flex-col md:flex-row items-center justify-between gap-3 py-2">
+                                <h5 class="m-0 font-semibold text-lg">Historial de ingresos</h5>
                                 <p-iconfield class="w-full md:w-auto">
                                     <p-inputicon styleClass="pi pi-search" />
-                                    <input pInputText type="text" (input)="onGlobalFilter(dt, $event)" placeholder="Buscar..." class="w-full" />
+                                    <input pInputText type="text" (input)="onGlobalFilter(dt, $event)" placeholder="Buscar..." class="w-full md:w-72" />
                                 </p-iconfield>
                             </div>
                         </ng-template>
-
                         <ng-template #header>
                             <tr>
-                                <th pSortableColumn="fecha" style="min-width:10rem; padding: 1rem">
-                                    Fecha
-                                    <p-sortIcon field="fecha" />
-                                </th>
-                                <th pSortableColumn="personaNombre" style="min-width:12rem">
-                                    Persona
-                                    <p-sortIcon field="personaNombre" />
-                                </th>
-                                <th pSortableColumn="formaPagoNombre" style="min-width:12rem">
-                                    Forma de Pago
-                                    <p-sortIcon field="formaPagoNombre" />
-                                </th>
-                                <th pSortableColumn="clienteNombre" style="min-width:12rem">
-                                    Cliente
-                                    <p-sortIcon field="clienteNombre" />
-                                </th>
-                                <th pSortableColumn="conceptoNombre" style="min-width:14rem">
-                                    Concepto
-                                    <p-sortIcon field="conceptoNombre" />
-                                </th>
-                                <th pSortableColumn="cuentaNombre" style="min-width:12rem">
-                                    Cuenta
-                                    <p-sortIcon field="cuentaNombre" />
-                                </th>
-                                <th pSortableColumn="importe" style="min-width:10rem">
-                                    Importe
-                                    <p-sortIcon field="importe" />
-                                </th>
-                                <th style="min-width:11rem">Acciones</th>
+                                <th pSortableColumn="fecha" style="width: 7rem">Fecha <p-sortIcon field="fecha" /></th>
+                                <th pSortableColumn="conceptoNombre">Concepto <p-sortIcon field="conceptoNombre" /></th>
+                                <th pSortableColumn="cuentaNombre" style="width: 11rem">Cuenta <p-sortIcon field="cuentaNombre" /></th>
+                                <th>Detalles</th>
+                                <th pSortableColumn="importe" class="text-right" style="width: 9rem">Importe <p-sortIcon field="importe" /></th>
+                                <th style="width: 8.5rem"><span class="sr-only">Acciones</span></th>
                             </tr>
                         </ng-template>
-
                         <ng-template #body let-ingreso>
-                            <tr>
-                                <td style="padding: 1rem">{{ ingreso.fecha | date: 'dd/MM/yyyy' }}</td>
-                                <td>{{ ingreso.personaNombre || '-' }}</td>
-                                <td>{{ ingreso.formaPagoNombre || '-' }}</td>
-                                <td>{{ ingreso.clienteNombre || '-' }}</td>
-                                <td style="padding: 1rem">
-                                    <div class="flex flex-col">
-                                        <span class="font-semibold">{{ ingreso.conceptoNombre }}</span>
-                                        @if (ingreso.descripcion) {
-                                            <small class="text-500">{{ ingreso.descripcion }}</small>
-                                        }
-                                    </div>
-                                </td>
-                                <td>{{ ingreso.cuentaNombre || '-' }}</td>
-                                <td>
-                                    <span class="font-bold text-green-500">+ {{ ingreso.importe | hideAmount:'currency' }}</span>
-                                </td>
-                                <td>
-                                    <div class="flex flex-nowrap gap-2">
-                                        <p-button icon="pi pi-pencil" [rounded]="true" [outlined]="true" (click)="editIngreso(ingreso)" pTooltip="Editar" />
-                                        <p-button icon="pi pi-copy" severity="secondary" [rounded]="true" [outlined]="true" (click)="duplicarIngreso(ingreso)" pTooltip="Duplicar con fecha de hoy" />
-                                        <p-button icon="pi pi-trash" severity="danger" [rounded]="true" [outlined]="true" (click)="deleteIngreso(ingreso)" />
-                                    </div>
-                                </td>
+                            <tr class="cursor-pointer" (click)="editIngreso(ingreso)">
+                                <ng-container *ngTemplateOutlet="celdasIngreso; context: { $implicit: ingreso }" />
                             </tr>
                         </ng-template>
-
                         <ng-template #loadingbody>
                             <tr>
-                                <td style="padding: 1rem"><p-skeleton /></td>
-                                <td style="padding: 1rem"><p-skeleton width="6rem" /></td>
-                                <td><p-skeleton width="70%" /></td>
-                                <td><p-skeleton width="70%" /></td>
-                                <td><p-skeleton width="70%" /></td>
-                                <td style="padding: 1rem">
-                                    <div class="flex flex-col gap-2">
-                                        <p-skeleton width="80%" />
-                                        <p-skeleton width="60%" height=".8rem" />
-                                    </div>
-                                </td>
-                                <td><p-skeleton width="70%" /></td>
-                                <td><p-skeleton width="5rem" /></td>
-                                <td>
-                                    <div class="flex gap-2">
-                                        <p-skeleton shape="circle" size="2.5rem" />
-                                        <p-skeleton shape="circle" size="2.5rem" />
-                                    </div>
-                                </td>
+                                <td><p-skeleton width="3.5rem" /></td>
+                                <td><div class="flex flex-col gap-2"><p-skeleton width="70%" /><p-skeleton width="45%" height=".8rem" /></div></td>
+                                <td><p-skeleton width="6rem" /></td>
+                                <td><p-skeleton width="8rem" height="1.4rem" borderRadius="1rem" /></td>
+                                <td><p-skeleton width="5rem" styleClass="ml-auto" /></td>
+                                <td></td>
                             </tr>
                         </ng-template>
-
                         <ng-template #emptymessage>
-                            <tr>
-                                <td colspan="10" style="padding: 2rem">
-                                    <div class="text-center py-8">
-                                        <i class="pi pi-inbox text-500 text-5xl mb-3"></i>
-                                        <p class="text-900 font-semibold text-xl mb-2">No hay ingresos</p>
-                                        <p class="text-600 mb-4">Comienza agregando tu primer ingreso</p>
-                                        <p-button label="Crear Ingreso" icon="pi pi-plus" (onClick)="openNew()" />
-                                    </div>
-                                </td>
-                            </tr>
+                            <tr><td colspan="6"><ng-container *ngTemplateOutlet="vacioIngreso; context: { $implicit: 'No hay ingresos' }" /></td></tr>
                         </ng-template>
                     </p-table>
                     } @else {
@@ -434,71 +312,95 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
                         currentPageReportTemplate="{first}-{last} de {totalRecords}"
                     >
                         <ng-template #header>
-                            <div class="flex flex-col gap-3 py-2">
-                                <h5 class="m-0 font-semibold text-lg">Gestión de Ingresos</h5>
-                                <p-iconfield>
-                                    <p-inputicon styleClass="pi pi-search" />
-                                    <input pInputText type="text" (input)="onSearchInput($event)" placeholder="Buscar..." class="w-full" />
-                                </p-iconfield>
-                            </div>
+                            <p-iconfield>
+                                <p-inputicon styleClass="pi pi-search" />
+                                <input pInputText type="text" (input)="onSearchInput($event)" placeholder="Buscar ingresos..." class="w-full" />
+                            </p-iconfield>
                         </ng-template>
-
                         <ng-template #list let-ingresos>
-                            <div class="flex flex-col gap-4 pt-4">
+                            <div class="kash-list">
                                 @for (ingreso of ingresos; track ingreso.id) {
-                                    <div class="surface-card rounded-xl border border-surface-200 dark:border-surface-700 border-l-4 border-l-green-500 shadow-sm p-4">
-                                        <!-- Cabecera: concepto + importe -->
-                                        <div class="flex justify-between items-start gap-3 pb-3 border-b border-surface-200 dark:border-surface-700">
-                                            <div class="flex flex-col min-w-0">
-                                                <span class="font-semibold text-base text-900 truncate">{{ ingreso.conceptoNombre }}</span>
-                                                <span class="text-xs text-500 flex items-center gap-1 mt-1">
-                                                    <i class="pi pi-calendar" style="font-size: 0.75rem"></i>{{ ingreso.fecha | date: 'dd/MM/yyyy' }}
-                                                </span>
-                                            </div>
-                                            <span class="font-bold text-green-500 text-lg whitespace-nowrap">+ {{ ingreso.importe | hideAmount:'currency' }}</span>
-                                        </div>
-
-                                        <!-- Detalles -->
-                                        <div class="grid grid-cols-2 gap-x-4 gap-y-3 py-3">
-                                            <div class="flex flex-col gap-1 min-w-0">
-                                                <span class="text-xs text-400 uppercase tracking-wide"><i class="pi pi-user mr-1"></i>Cliente</span>
-                                                <span class="text-sm text-700 truncate">{{ ingreso.clienteNombre || '—' }}</span>
-                                            </div>
-                                            <div class="flex flex-col gap-1 min-w-0">
-                                                <span class="text-xs text-400 uppercase tracking-wide"><i class="pi pi-id-card mr-1"></i>Persona</span>
-                                                <span class="text-sm text-700 truncate">{{ ingreso.personaNombre || '—' }}</span>
-                                            </div>
-                                            <div class="flex flex-col gap-1 min-w-0">
-                                                <span class="text-xs text-400 uppercase tracking-wide"><i class="pi pi-credit-card mr-1"></i>Forma de Pago</span>
-                                                <span class="text-sm text-700 truncate">{{ ingreso.formaPagoNombre || '—' }}</span>
-                                            </div>
-                                            <div class="flex flex-col gap-1 min-w-0">
-                                                <span class="text-xs text-400 uppercase tracking-wide"><i class="pi pi-wallet mr-1"></i>Cuenta</span>
-                                                <span class="text-sm text-700 truncate">{{ ingreso.cuentaNombre || '—' }}</span>
-                                            </div>
-                                        </div>
-
-                                        <!-- Acciones -->
-                                        <div class="grid grid-cols-3 gap-2 pt-3 border-t border-surface-200 dark:border-surface-700">
-                                            <p-button icon="pi pi-pencil" severity="secondary" [outlined]="true" size="small" class="w-full" styleClass="w-full" ariaLabel="Editar" (click)="editIngreso(ingreso)" />
-                                                <p-button icon="pi pi-copy" severity="secondary" [outlined]="true" size="small" class="w-full" styleClass="w-full" ariaLabel="Duplicar" (click)="duplicarIngreso(ingreso)" />
-                                            <p-button icon="pi pi-trash" severity="danger" [outlined]="true" size="small" class="w-full" styleClass="w-full" ariaLabel="Eliminar" (click)="deleteIngreso(ingreso)" />
-                                        </div>
-                                    </div>
+                                    <ng-container *ngTemplateOutlet="tarjetaIngreso; context: { $implicit: ingreso }" />
                                 }
                             </div>
                         </ng-template>
-
                         <ng-template #empty>
-                            <div class="text-center py-8">
-                                <i class="pi pi-inbox text-500 text-5xl mb-3"></i>
-                                <p class="text-900 font-semibold text-xl mb-2">No hay ingresos</p>
-                                <p class="text-600 mb-4">Comienza agregando tu primer ingreso</p>
-                                <p-button label="Crear Ingreso" icon="pi pi-plus" (onClick)="openNew()" />
-                            </div>
+                            <ng-container *ngTemplateOutlet="vacioIngreso; context: { $implicit: 'No hay ingresos' }" />
                         </ng-template>
                     </p-dataView>
                     }
+                    }
+
+                    <!-- Plantillas compartidas por las vistas "periodo" e "historial" -->
+
+                    <ng-template #celdasIngreso let-ingreso>
+                        <td class="whitespace-nowrap">
+                            <div class="font-medium text-900">{{ ingreso.fecha | date: 'd MMM' }}</div>
+                            <div class="text-xs text-500">{{ ingreso.fecha | date: 'yyyy' }}</div>
+                        </td>
+                        <td>
+                            <div class="flex flex-col gap-1 min-w-0">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="font-semibold text-900">{{ ingreso.conceptoNombre }}</span>
+                                </div>
+                                @if (ingreso.clienteNombre || ingreso.descripcion) {
+                                    <span class="text-sm text-500">{{ ingreso.clienteNombre }}@if (ingreso.clienteNombre && ingreso.descripcion) { · }{{ ingreso.descripcion }}</span>
+                                }
+                            </div>
+                        </td>
+                        <td class="text-700">{{ ingreso.cuentaNombre || '—' }}</td>
+                        <td>
+                            <div class="flex flex-wrap gap-1">
+                                @if (ingreso.categoriaNombre) { <span class="kash-chip"><i class="pi pi-tag"></i>{{ ingreso.categoriaNombre }}</span> }
+                                @if (ingreso.formaPagoNombre) { <span class="kash-chip"><i class="pi pi-credit-card"></i>{{ ingreso.formaPagoNombre }}</span> }
+                                @if (ingreso.personaNombre) { <span class="kash-chip"><i class="pi pi-user"></i>{{ ingreso.personaNombre }}</span> }
+                            </div>
+                        </td>
+                        <td class="text-right whitespace-nowrap">
+                            <span class="font-semibold text-green-500">+ {{ ingreso.importe | hideAmount:'currency' }}</span>
+                        </td>
+                        <td class="text-right">
+                            <div class="kash-row-actions">
+                                <p-button icon="pi pi-pencil" severity="secondary" [text]="true" [rounded]="true" ariaLabel="Editar" pTooltip="Editar" tooltipPosition="top" (click)="$event.stopPropagation(); editIngreso(ingreso)" />
+                                <p-button icon="pi pi-copy" severity="secondary" [text]="true" [rounded]="true" ariaLabel="Duplicar con fecha de hoy" pTooltip="Duplicar con fecha de hoy" tooltipPosition="top" (click)="$event.stopPropagation(); duplicarIngreso(ingreso)" />
+                                <p-button icon="pi pi-trash" severity="danger" [text]="true" [rounded]="true" ariaLabel="Eliminar" pTooltip="Eliminar" tooltipPosition="top" (click)="$event.stopPropagation(); deleteIngreso(ingreso)" />
+                            </div>
+                        </td>
+                    </ng-template>
+
+
+                    <ng-template #tarjetaIngreso let-ingreso>
+                        <div class="kash-list-item" role="button" tabindex="0" (click)="editIngreso(ingreso)" (keydown.enter)="editIngreso(ingreso)">
+                            <div class="kash-list-icon kash-list-icon-ingreso"><i class="pi pi-arrow-down-left"></i></div>
+                            <div class="flex-1 min-w-0">
+                                <div class="font-semibold text-900 truncate">{{ ingreso.conceptoNombre }}</div>
+                                <div class="text-xs text-500 truncate">{{ ingreso.fecha | date: 'd MMM yyyy' }}@if (ingreso.clienteNombre) { · {{ ingreso.clienteNombre }} }@if (ingreso.cuentaNombre) { · {{ ingreso.cuentaNombre }} }</div>
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <span class="font-semibold text-green-500 whitespace-nowrap">+ {{ ingreso.importe | hideAmount:'currency' }}</span>
+                                <p-button icon="pi pi-ellipsis-v" severity="secondary" [text]="true" [rounded]="true" size="small" ariaLabel="Más acciones" (click)="abrirAcciones($event, ingreso)" />
+                            </div>
+                        </div>
+                    </ng-template>
+
+                    <ng-template #vacioIngreso let-titulo>
+                        <div class="kash-empty">
+                            <div class="kash-empty-icon"><i class="pi pi-inbox"></i></div>
+                            <p class="text-900 font-semibold text-lg m-0">{{ titulo }}</p>
+                            <p class="text-500 m-0">Registra un ingreso nuevo o prueba con otro periodo o filtros.</p>
+                            <div class="flex flex-wrap gap-2 justify-center mt-2">
+                                <p-button label="Nuevo ingreso" icon="pi pi-plus" (onClick)="openNew()" />
+                                @if (vista() === 'periodo' && hayFiltros()) {
+                                    <p-button label="Limpiar filtros" icon="pi pi-filter-slash" [text]="true" (onClick)="limpiarFiltros()" />
+                                }
+                            </div>
+                        </div>
+                    </ng-template>
+
+                    <p-menu #menuAcciones [model]="accionesMenu" [popup]="true" appendTo="body" />
+
+                    @if (layout.isMobileView()) {
+                        <p-button class="kash-fab" icon="pi pi-plus" [rounded]="true" ariaLabel="Nuevo ingreso" (onClick)="openNew()" />
                     }
 
                     <!-- Nuevo componente de formulario modal con autocomplete -->
@@ -513,6 +415,7 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
 export class IngresosListPage extends BasePageComponent implements OnDestroy {
     ingresosStore = inject(IngresosStore);
     protected readonly layout = inject(LayoutService);
+    private readonly deshacer = inject(DeshacerService);
     private readonly ingresoService = inject(IngresoService);
     private readonly route = inject(ActivatedRoute);
     private readonly router = inject(Router);
@@ -532,19 +435,18 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
                     { icon: 'pi pi-refresh', color: '#64748b', term: 'Actualizar', def: 'Vuelve a cargar la lista de ingresos desde el servidor con los filtros actuales.' },
                     { icon: 'pi pi-upload', color: '#3b82f6', term: 'Exportar', def: 'Abre un diálogo de filtros (fecha, concepto, categoría, cliente, persona) y descarga un Excel con los ingresos que los cumplen.' },
                     { icon: 'pi pi-pencil', color: '#f59e0b', term: 'Editar', def: 'Modifica los datos del ingreso seleccionado.' },
-                    { icon: 'pi pi-trash', color: '#ef4444', term: 'Eliminar', def: 'Borra el ingreso (pide confirmación). El saldo de la cuenta se recalcula.' },
+                    { icon: 'pi pi-trash', color: '#ef4444', term: 'Eliminar', def: 'Borra el ingreso al momento; durante unos segundos puedes pulsar «Deshacer» para recuperarlo. El saldo de la cuenta se recalcula.' },
                 ]
             },
             {
                 title: 'Columnas de la tabla',
                 rows: [
                     { icon: 'pi pi-calendar', color: '#6366f1', term: 'Fecha', def: 'Día en que se produjo el ingreso.' },
-                    { icon: 'pi pi-id-card', color: '#8b5cf6', term: 'Persona', def: 'Persona a la que se imputa el ingreso.' },
-                    { icon: 'pi pi-credit-card', color: '#06b6d4', term: 'Forma de Pago', def: 'Medio por el que se recibió el dinero: transferencia, efectivo, tarjeta, etc.' },
-                    { icon: 'pi pi-user', color: '#64748b', term: 'Cliente', def: 'Cliente o entidad de quien procede el ingreso.' },
-                    { icon: 'pi pi-bookmark', color: '#f59e0b', term: 'Concepto', def: 'Descripción del ingreso. Debajo aparece la nota ampliada si la hubiera.' },
+                    { icon: 'pi pi-bookmark', color: '#f59e0b', term: 'Concepto', def: 'Descripción del ingreso. Debajo aparecen el cliente y la nota ampliada si la hubiera.' },
                     { icon: 'pi pi-wallet', color: '#3b82f6', term: 'Cuenta', def: 'Cuenta en la que entra el dinero.' },
+                    { icon: 'pi pi-tags', color: '#8b5cf6', term: 'Detalles', def: 'Categoría, forma de pago y persona del ingreso, como etiquetas pequeñas.' },
                     { icon: 'pi pi-euro', color: '#22c55e', term: 'Importe', def: 'Cantidad recibida. Se muestra en verde porque aumenta tu saldo.' },
+                    { icon: 'pi pi-pencil', color: '#64748b', term: 'Fila', def: 'Haz clic en una fila para editarla. Los botones de editar, duplicar y eliminar aparecen al pasar el ratón; en móvil, en el botón ⋮.' },
                 ]
             }
         ]
@@ -588,6 +490,7 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
 
     categoriasPeriodo = computed(() => valoresUnicos(this.ingresosStore.movimientosPeriodo().map((m) => m.categoriaNombre)));
     cuentasPeriodo = computed(() => valoresUnicos(this.ingresosStore.movimientosPeriodo().map((m) => m.cuentaNombre)));
+    numFiltros = computed(() => [this.filtroCategoria(), this.filtroCuenta(), this.importeMin(), this.importeMax()].filter((v) => v != null && v !== '').length);
     hayFiltros = computed(() => !!this.filtroCategoria() || !!this.filtroCuenta() || this.importeMin() != null || this.importeMax() != null);
 
     movimientosFiltrados = computed(() => {
@@ -602,6 +505,27 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
 
     // Sin filtros se usa el sumatorio del servidor (exacto aunque el periodo tenga muchos movimientos).
     sumaPeriodoFiltrada = computed(() => (this.hayFiltros() ? this.movimientosFiltrados().reduce((total, m) => total + m.importe, 0) : this.ingresosStore.sumaImporteMovimientosPeriodo()));
+
+    mediaPeriodo = computed(() => {
+        const n = this.movimientosFiltrados().length;
+        return n ? this.sumaPeriodoFiltrada() / n : 0;
+    });
+
+    /** Menú de acciones de las tarjetas móviles (un único menú compartido). */
+    @ViewChild('menuAcciones') private menuAcciones?: Menu;
+    private ingresoMenu?: Ingreso;
+    readonly accionesMenu: MenuItem[] = [
+        { label: 'Editar', icon: 'pi pi-pencil', command: () => this.ingresoMenu && this.editIngreso(this.ingresoMenu) },
+        { label: 'Duplicar con fecha de hoy', icon: 'pi pi-copy', command: () => this.ingresoMenu && this.duplicarIngreso(this.ingresoMenu) },
+        { separator: true },
+        { label: 'Eliminar', icon: 'pi pi-trash', styleClass: 'kash-menu-danger', command: () => this.ingresoMenu && this.deleteIngreso(this.ingresoMenu) }
+    ];
+
+    abrirAcciones(event: Event, ingreso: Ingreso) {
+        event.stopPropagation();
+        this.ingresoMenu = ingreso;
+        this.menuAcciones?.toggle(event);
+    }
 
     limpiarFiltros() {
         this.filtroCategoria.set(null);
@@ -880,20 +804,21 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
         this.ingresoDialog.set(true);
     }
 
+    /** Borra sin pedir confirmación y ofrece "Deshacer" unos segundos (el backend lo guarda 30 días en la papelera). */
     deleteIngreso(ingreso: Ingreso) {
-        this.confirmAction(
-            `¿Estás seguro de eliminar el ingreso "${ingreso.conceptoNombre}"?`,
+        this.ingresosStore.deleteIngreso(ingreso.id).then(
             () =>
-                this.ingresosStore.deleteIngreso(ingreso.id).then(
-                    () => this.showSuccess('Ingreso eliminado correctamente'),
-                    () => undefined // el interceptor HTTP ya muestra el error
-                ),
-            {
-                header: 'Confirmar eliminación',
-                acceptLabel: 'Sí, eliminar',
-                rejectLabel: 'Cancelar'
-            }
+                this.deshacer.ofrecer(`Ingreso "${ingreso.conceptoNombre}" eliminado`, async () => {
+                    await firstValueFrom(this.ingresoService.restaurar(ingreso.id));
+                    this.recargarTrasRestaurar();
+                }),
+            () => undefined // el interceptor HTTP ya muestra el error
         );
+    }
+
+    private recargarTrasRestaurar() {
+        if (this.vista() === 'periodo') this.cargarMovimientosPeriodo();
+        else this.reloadIngresos();
     }
 
     deleteSelectedIngresos() {

@@ -1,4 +1,4 @@
-import { Component, inject, input, output, model, effect, ChangeDetectionStrategy, HostListener, signal } from '@angular/core';
+import { Component, inject, input, output, model, effect, ChangeDetectionStrategy, ChangeDetectorRef, HostListener, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -26,6 +26,7 @@ import { CategoriaService } from '@/core/services/api/categoria.service';
 import { CuentaService } from '@/core/services/api/cuenta.service';
 import { FormaPagoService } from '@/core/services/api/forma-pago.service';
 import { ProveedorService } from '@/core/services/api/proveedor.service';
+import { TicketLectorService } from '@/core/services/api/ticket-lector.service';
 import { PersonaService } from '@/core/services/api/persona.service';
 
 // Stores
@@ -42,6 +43,9 @@ import { CerrarTecladoBotonComponent } from '@/shared/components';
 
 /** Gasto emitido por el formulario junto con sus datos opcionales (se guardan aparte). */
 export type GastoGuardado = Partial<Gasto> & { extras?: ExtrasEditables; habiaExtras?: boolean };
+
+/** Campos del formulario que puede rellenar la lectura de un ticket. */
+type CampoTicket = 'importe' | 'fecha' | 'proveedor' | 'concepto' | 'categoria' | 'formaPago' | 'cuenta';
 
 interface GastoFormData extends Omit<Partial<Gasto>, 'fecha'> {
     fecha?: Date | string;
@@ -75,9 +79,30 @@ interface GastoFormData extends Omit<Partial<Gasto>, 'fecha'> {
                 </div>
             </ng-template>
 
+            <div class="kash-scan mb-3">
+                <!-- (cancel) se corta aquí: el evento nativo "cancel" del explorador de archivos sube por el DOM
+                     y la página lo confundiría con el output (cancel) del formulario, cerrando el drawer. -->
+                <input #ticketCamara type="file" accept="image/*,application/pdf" capture="environment" class="hidden" (change)="escanearTicket($event)" (cancel)="$event.stopPropagation()" />
+                <p-button [label]="isEditMode() ? (ticketExistente() ? 'Cambiar ticket' : 'Adjuntar ticket') : 'Escanear ticket'" icon="pi pi-camera" severity="secondary" [outlined]="true" size="small" [loading]="leyendoTicket()" (onClick)="ticketCamara.click()" />
+                <span class="text-sm flex-1" [class.text-500]="!avisoTicket()?.ok" [class.text-green-600]="avisoTicket()?.ok" aria-live="polite">
+                    @if (leyendoTicket()) {
+                        Leyendo el ticket…
+                    } @else if (avisoTicket(); as a) {
+                        {{ a.texto }}
+                    } @else if (!isEditMode()) {
+                        Rellena importe, fecha y proveedor desde una foto
+                    } @else if (!ticketExistente()) {
+                        Sin ticket adjunto
+                    }
+                </span>
+                @if (ticketExistente()) {
+                    <a [href]="ticketExistente()" target="_blank" rel="noopener" class="text-sm text-primary"><i class="pi pi-paperclip"></i> Ver ticket</a>
+                }
+            </div>
+
             <div class="grid grid-cols-12 gap-4 p-fluid py-2">
                 <div class="col-span-12 field">
-                    <label for="concepto" class="font-semibold text-gray-700 block mb-2">Concepto</label>
+                    <label for="concepto" class="font-semibold text-gray-700 block mb-2">Concepto @if (sugeridoPorProveedor().has('concepto')) { <i class="pi pi-bolt text-primary text-sm ml-1" pTooltip="Sugerido por tus gastos anteriores en este proveedor"></i> }</label>
                     <div class="flex align-items-center gap-2">
                         <p-autoComplete
                             #conceptoAc
@@ -115,7 +140,7 @@ interface GastoFormData extends Omit<Partial<Gasto>, 'fecha'> {
                 </div>
 
                 <div class="col-span-12 md:col-span-6 field">
-                    <label for="importe" class="font-semibold text-gray-700 block mb-2">Importe</label>
+                    <label for="importe" class="font-semibold text-gray-700 block mb-2">Importe @if (leidoDelTicket().has('importe')) { <i class="pi pi-receipt text-primary text-sm ml-1" pTooltip="Leído del ticket: revísalo"></i> }</label>
                     <p-inputgroup>
                         <app-money-input
                             inputId="importe"
@@ -132,7 +157,7 @@ interface GastoFormData extends Omit<Partial<Gasto>, 'fecha'> {
                 </div>
 
                 <div class="col-span-12 md:col-span-6 field">
-                    <label for="fecha" class="font-semibold text-gray-700 block mb-2">Fecha</label>
+                    <label for="fecha" class="font-semibold text-gray-700 block mb-2">Fecha @if (leidoDelTicket().has('fecha')) { <i class="pi pi-receipt text-primary text-sm ml-1" pTooltip="Leído del ticket: revísalo"></i> }</label>
                     <p-datePicker [(ngModel)]="formData.fecha" dateFormat="dd/mm/yy" [showIcon]="true" appendTo="body" styleClass="w-full" class="w-full" />
                 </div>
 
@@ -141,7 +166,7 @@ interface GastoFormData extends Omit<Partial<Gasto>, 'fecha'> {
                 </div>
 
                 <div class="col-span-12 md:col-span-6 field">
-                    <label class="font-medium text-gray-700 block mb-2 text-sm">Categoría</label>
+                    <label class="font-medium text-gray-700 block mb-2 text-sm">Categoría @if (sugeridoPorProveedor().has('categoria')) { <i class="pi pi-bolt text-primary text-sm ml-1" pTooltip="Sugerido por tus gastos anteriores en este proveedor"></i> }</label>
                     <div class="flex align-items-center gap-2">
                         <p-autoComplete
                             #categoriaAc
@@ -190,6 +215,7 @@ interface GastoFormData extends Omit<Partial<Gasto>, 'fecha'> {
                 <div class="col-span-12 md:col-span-6 field">
                     <label class="font-medium text-gray-700 block mb-2 text-sm">
                         Forma de Pago
+                        @if (leidoDelTicket().has('formaPago')) { <i class="pi pi-receipt text-primary text-sm ml-1" pTooltip="Leído del ticket: revísalo"></i> } @if (sugeridoPorProveedor().has('formaPago')) { <i class="pi pi-bolt text-primary text-sm ml-1" pTooltip="Sugerido por tus gastos anteriores en este proveedor"></i> }
                         @if (sugeridoFormaPago()) {
                             <i class="pi pi-bolt text-primary text-sm ml-1" pTooltip="Sugerida a partir del último uso de este concepto"></i>
                         }
@@ -230,6 +256,7 @@ interface GastoFormData extends Omit<Partial<Gasto>, 'fecha'> {
                 <div class="col-span-12 field">
                     <label class="font-medium text-gray-700 block mb-2 text-sm">
                         Cuenta de Destino
+                        @if (sugeridoPorProveedor().has('cuenta')) { <i class="pi pi-bolt text-primary text-sm ml-1" pTooltip="Sugerido por tus gastos anteriores en este proveedor"></i> }
                         @if (sugeridoCuenta()) {
                             <i class="pi pi-bolt text-primary text-sm ml-1" pTooltip="Sugerida a partir del último uso de este concepto"></i>
                         }
@@ -276,6 +303,7 @@ interface GastoFormData extends Omit<Partial<Gasto>, 'fecha'> {
                 <div class="col-span-12 md:col-span-6 field">
                     <label class="font-medium text-gray-700 block mb-2 text-sm">
                         Proveedor
+                        @if (leidoDelTicket().has('proveedor')) { <i class="pi pi-receipt text-primary text-sm ml-1" pTooltip="Leído del ticket: revísalo"></i> }
                         @if (sugeridoProveedor()) {
                             <i class="pi pi-bolt text-primary text-sm ml-1" pTooltip="Sugerido a partir del último uso de este concepto"></i>
                         }
@@ -378,7 +406,7 @@ interface GastoFormData extends Omit<Partial<Gasto>, 'fecha'> {
 
                 <div class="col-span-12">
                     <button type="button" class="p-link text-sm text-primary font-semibold" (click)="masOpciones.set(!masOpciones())">
-                        <i [class]="masOpciones() ? 'pi pi-chevron-down' : 'pi pi-chevron-right'"></i> Más opciones: etiquetas y ticket
+                        <i [class]="masOpciones() ? 'pi pi-chevron-down' : 'pi pi-chevron-right'"></i> Más opciones: etiquetas
                     </button>
                 </div>
 
@@ -390,14 +418,6 @@ interface GastoFormData extends Omit<Partial<Gasto>, 'fecha'> {
                             <div class="flex flex-wrap gap-1 mt-2">
                                 @for (e of listaEtiquetas(); track e) { <span class="text-xs surface-100 border-round px-2 py-1">#{{ e }}</span> }
                             </div>
-                        }
-                    </div>
-
-                    <div class="col-span-12 md:col-span-6 field">
-                        <label class="font-medium text-gray-700 block mb-2 text-sm">Foto o PDF del ticket</label>
-                        <input type="file" accept="image/*,application/pdf" class="text-sm w-full" (change)="onTicket($event)" />
-                        @if (ticketExistente()) {
-                            <a [href]="ticketExistente()" target="_blank" rel="noopener" class="text-sm text-primary block mt-1"><i class="pi pi-paperclip"></i> Ver ticket guardado</a>
                         }
                     </div>
 
@@ -448,6 +468,8 @@ export class GastoFormModalComponent {
     private formaPagoStore = inject(FormaPagoStore);
     private gastoService = inject(GastoService);
     private planificacion = inject(PlanificacionService);
+    private ticketLector = inject(TicketLectorService);
+    private cdr = inject(ChangeDetectorRef);
 
     /** Presupuesto de la categoría elegida (si tiene), para avisar antes de pasarse. */
     avisoPresupuesto = signal<EstadoPresupuesto | null>(null);
@@ -517,9 +539,115 @@ export class GastoFormModalComponent {
         return this.formData.importe ? Math.round((this.formData.importe / 2) * 100) / 100 : null;
     }
 
-    onTicket(event: Event): void {
-        this.ticket = (event.target as HTMLInputElement).files?.[0] ?? null;
+    // ── Escanear ticket ──────────────────────────────────────────────────────
+    leyendoTicket = signal(false);
+    avisoTicket = signal<{ ok: boolean; texto: string } | null>(null);
+    /** Campos rellenados desde el ticket (se marcan para que el usuario los revise). */
+    leidoDelTicket = signal<Set<CampoTicket>>(new Set());
+    /** Campos que el backend propone a partir del historial con el proveedor del ticket (no leídos del papel). */
+    sugeridoPorProveedor = signal<Set<CampoTicket>>(new Set());
+
+    /**
+     * Lee importe, fecha y proveedor de la foto del ticket y los vuelca en el formulario.
+     * No pisa lo que el usuario ya haya escrito (salvo la fecha, que por defecto es "hoy").
+     * La foto queda como adjunto del gasto al guardar.
+     */
+    /** Al elegir un valor a mano, el campo deja de estar marcado como leído o sugerido desde el ticket. */
+    private quitarMarcaTicket(campo: CampoTicket): void {
+        const sin = (conjunto: Set<CampoTicket>) => (conjunto.has(campo) ? new Set([...conjunto].filter((c) => c !== campo)) : conjunto);
+        this.leidoDelTicket.update(sin);
+        this.sugeridoPorProveedor.update(sin);
     }
+
+    async escanearTicket(event: Event): Promise<void> {
+        const input = event.target as HTMLInputElement;
+        const archivo = input.files?.[0];
+        input.value = '';
+        if (!archivo) return;
+
+        this.ticket = archivo;
+        if (this.isEditMode()) {
+            this.avisoTicket.set({ ok: true, texto: `«${archivo.name}» se adjuntará al guardar.` });
+            this.cdr.markForCheck();
+            return;
+        }
+        this.leyendoTicket.set(true);
+        this.avisoTicket.set(null);
+        try {
+            const { datos, archivo: enviado } = await this.ticketLector.leer(archivo);
+            this.ticket = enviado;
+            const leidos = new Set<CampoTicket>();
+            const historial = new Set<CampoTicket>();
+
+            if (datos?.importe != null && !this.formData.importe) {
+                this.onImporteChange(datos.importe);
+                leidos.add('importe');
+            }
+            if (datos?.fecha) {
+                const [a, m, d] = datos.fecha.split('-').map(Number);
+                this.formData.fecha = new Date(a, m - 1, d);
+                leidos.add('fecha');
+            }
+            if (datos?.proveedorNombre && !this.selectedProveedor) {
+                this.selectedProveedor = { id: datos.proveedorId ?? '', nombre: datos.proveedorNombre };
+                this.formData.proveedorId = datos.proveedorId ?? undefined;
+                this.formData.proveedorNombre = datos.proveedorNombre;
+                this.sugeridoProveedor.set(false);
+                this.newProveedorMessage.set(datos.proveedorId ? '' : `"${datos.proveedorNombre}" no está entre tus proveedores: se creará al guardar.`);
+                leidos.add('proveedor');
+            }
+
+            // Clasificación sugerida por el historial con el proveedor (solo registros existentes y solo en campos vacíos).
+            // La forma de pago puede venir del propio ticket (EFECTIVO, TARJETA…): entonces lleva la marca de ticket.
+            if (datos?.conceptoId && datos.conceptoNombre && !this.selectedConcepto) {
+                this.selectedConcepto = { id: datos.conceptoId, nombre: datos.conceptoNombre };
+                this.formData.conceptoId = datos.conceptoId;
+                this.formData.conceptoNombre = datos.conceptoNombre;
+                this.newConceptoMessage.set('');
+                historial.add('concepto');
+            }
+            if (datos?.categoriaId && datos.categoriaNombre && !this.selectedCategoria) {
+                this.selectedCategoria = { id: datos.categoriaId, nombre: datos.categoriaNombre };
+                this.formData.categoriaId = datos.categoriaId;
+                this.formData.categoriaNombre = datos.categoriaNombre;
+                this.newCategoriaMessage.set('');
+                this.actualizarAvisoPresupuesto();
+                historial.add('categoria');
+            }
+            if (datos?.formaPagoId && datos.formaPagoNombre && !this.selectedFormaPago) {
+                this.selectedFormaPago = { id: datos.formaPagoId, nombre: datos.formaPagoNombre };
+                this.formData.formaPagoId = datos.formaPagoId;
+                this.formData.formaPagoNombre = datos.formaPagoNombre;
+                this.newFormaPagoMessage.set('');
+                this.sugeridoFormaPago.set(false);
+                (datos.formaPagoDelTicket ? leidos : historial).add('formaPago');
+            }
+            if (datos?.cuentaId && datos.cuentaNombre && !this.selectedCuenta) {
+                this.selectedCuenta = { id: datos.cuentaId, nombre: datos.cuentaNombre };
+                this.formData.cuentaId = datos.cuentaId;
+                this.formData.cuentaNombre = datos.cuentaNombre;
+                this.newCuentaMessage.set('');
+                this.sugeridoCuenta.set(false);
+                historial.add('cuenta');
+            }
+            // Con el concepto puesto, el histórico de ese concepto completa lo que siga vacío (p. ej. la persona).
+            if (historial.has('concepto')) this.aplicarSugerencia(datos.conceptoId!);
+
+            this.leidoDelTicket.set(leidos);
+            this.sugeridoPorProveedor.set(historial);
+            this.avisoTicket.set(
+                leidos.size || historial.size
+                    ? { ok: true, texto: 'Ticket leído: revisa los campos marcados. Se adjuntará al guardar.' }
+                    : { ok: false, texto: 'No se ha podido leer el ticket; se adjuntará igualmente al guardar.' }
+            );
+        } catch {
+            this.avisoTicket.set({ ok: false, texto: 'No se pudo leer el ticket ahora; se adjuntará igualmente al guardar.' });
+        } finally {
+            this.leyendoTicket.set(false);
+            this.cdr.markForCheck();
+        }
+    }
+
 
     private cargarExtras(gastoId: string | undefined): void {
         this.etiquetasTexto = '';
@@ -538,7 +666,7 @@ export class GastoFormModalComponent {
                 this.etiquetasTexto = (extra.etiquetas ?? '').split(',').join(', ');
                 this.importePersona = extra.importePersona;
                 this.ticketExistente.set(extra.adjuntoUrl);
-                this.masOpciones.set(!!(extra.etiquetas || extra.adjuntoUrl));
+                this.masOpciones.set(!!extra.etiquetas);
                 this.parteCompartidaVisible.set(!!extra.importePersona);
                 // Lo cargado no cuenta como cambio del usuario.
                 this.estadoInicial = this.snapshotFormulario();
@@ -666,6 +794,9 @@ export class GastoFormModalComponent {
         this.sugeridoProveedor.set(false);
         this.sugeridoPersona.set(false);
         this.masOpciones.set(false);
+        this.avisoTicket.set(null);
+        this.leidoDelTicket.set(new Set());
+        this.sugeridoPorProveedor.set(new Set());
         this.cargarExtras(this.isEditMode() ? gastoData?.id : undefined);
         this.estadoInicial = this.snapshotFormulario();
         this.actualizarAvisoPresupuesto();
@@ -882,6 +1013,7 @@ export class GastoFormModalComponent {
 
     // --- Eventos de selección y limpieza ---
     onConceptoSelect(event: any) {
+        this.quitarMarcaTicket('concepto');
         this.skipNextConceptoBlur = true;
 
         let value = event.value;
@@ -937,6 +1069,7 @@ export class GastoFormModalComponent {
     }
 
     onCategoriaSelect(event: any) {
+        this.quitarMarcaTicket('categoria');
         this.skipNextCategoriaBlur = true;
 
         this.formData.categoriaId = event.id;
@@ -1014,6 +1147,7 @@ export class GastoFormModalComponent {
     }
 
     onProveedorSelect(event: any) {
+        this.quitarMarcaTicket('proveedor');
         this.skipNextProveedorBlur = true;
 
         this.formData.proveedorId = event.id;
@@ -1090,6 +1224,7 @@ export class GastoFormModalComponent {
         }, 200);
     }
     onCuentaSelect(event: any) {
+        this.quitarMarcaTicket('cuenta');
         this.skipNextCuentaBlur = true;
 
         this.formData.cuentaId = event.id;
@@ -1129,6 +1264,7 @@ export class GastoFormModalComponent {
     }
 
     onFormaPagoSelect(event: any) {
+        this.quitarMarcaTicket('formaPago');
         this.skipNextFormaPagoBlur = true;
 
         this.formData.formaPagoId = event.id;

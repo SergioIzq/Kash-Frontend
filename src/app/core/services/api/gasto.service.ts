@@ -154,6 +154,16 @@ export class GastoService {
         );
     }
 
+    /** Recupera un movimiento borrado (papelera del backend, 30 días). 409 si ya no se puede. */
+    restaurar(id: string): Observable<string> {
+        return this.http.post<Result<string>>(`${this.apiUrl}/${id}/restaurar`, {}).pipe(
+            map((response) => {
+                this.invalidateCache();
+                return response.value as string;
+            })
+        );
+    }
+
     /**
      * Descarga un Excel con los Gastos que cumplen los filtros indicados (todos opcionales y
      * combinables). Mismo patrón que `reporte.service.ts` (`responseType: 'blob'`).

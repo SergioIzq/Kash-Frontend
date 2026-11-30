@@ -75,7 +75,7 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
                         currentPageReportTemplate="Mostrando {first} a {last} de {totalRecords} cuentas"
                         [rowsPerPageOptions]="[10, 25, 50]"
                         [tableStyle]="{ 'min-width': '50rem' }"
-                        styleClass="p-datatable-gridlines"
+                        styleClass="kash-table"
                         [rowHover]="true"
                         dataKey="id"
                     >

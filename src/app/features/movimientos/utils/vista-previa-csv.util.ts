@@ -47,9 +47,12 @@ export async function leerVistaPreviaCsv(fichero: File, opciones: { skipRows: nu
 /** Propone qué columna es cada dato a partir de los nombres de cabecera habituales de los bancos. */
 export function adivinarColumnas(columnas: { etiqueta: string; valor: string }[]): ColumnasAdivinadas {
     const buscar = (patron: RegExp) => columnas.find((c) => patron.test(normalizar(c.etiqueta)))?.valor;
+    const concepto = buscar(/concepto|descripcion|detalle|movimiento|description/);
+    // CaixaBank (y otros) separan el comercio en "Más datos": se une al concepto para que el clasificador lo vea.
+    const masDatos = buscar(/^mas datos$|^observaciones$/);
     return {
         fecha: buscar(/^f(echa)?\.?\s*(operacion|valor|contable)?$|fecha|date/),
-        concepto: buscar(/concepto|descripcion|detalle|movimiento|description/),
+        concepto: concepto && masDatos && masDatos !== concepto ? `${concepto}+${masDatos}` : concepto,
         importe: buscar(/^importe|amount|cantidad/),
         cargo: buscar(/cargo|debe|debito|debit/),
         abono: buscar(/abono|haber|credito|credit/)

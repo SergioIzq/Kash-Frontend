@@ -74,3 +74,567 @@ html:root {
         transition-duration: 0.01ms !important;
     }
 }
+
+/* ---------------------------------------------------------------------------
+   Fase 1 · aspecto moderno
+--------------------------------------------------------------------------- */
+
+/* Cifras alineadas en tablas y tarjetas */
+.p-datatable,
+.kash-mobile-dataview {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Tablas de listado: sin rejilla, solo separadores horizontales y cabecera sutil */
+.kash-table {
+    .p-datatable-thead > tr > th {
+        background: transparent;
+        color: var(--text-color-secondary);
+        font-size: 0.75rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        border-width: 0 0 1px 0;
+    }
+
+    .p-datatable-tbody > tr {
+        transition: background-color var(--kash-motion-fast) ease-out;
+
+        > td {
+            border-width: 0 0 1px 0;
+        }
+
+        &:last-child > td {
+            border-bottom: none;
+        }
+    }
+
+    .p-datatable-header,
+    .p-datatable-paginator-bottom {
+        border: none;
+        background: transparent;
+    }
+}
+
+/* Transición entre pantallas (router withViewTransitions) */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: var(--kash-motion-panel);
+    animation-timing-function: var(--kash-motion-easing);
+}
+
+::view-transition-old(root) {
+    animation-name: kash-fade-out;
+}
+
+::view-transition-new(root) {
+    animation-name: kash-fade-in-up;
+}
+
+@keyframes kash-fade-out {
+    to { opacity: 0; }
+}
+
+@keyframes kash-fade-in-up {
+    from { opacity: 0; transform: translateY(6px); }
+}
+
+/* Entrada escalonada de filas y tarjetas al cargar o paginar */
+@media (prefers-reduced-motion: no-preference) {
+    .p-datatable-tbody > tr,
+    .kash-mobile-dataview .surface-card,
+    .kash-list-item {
+        animation: kash-fade-in-up 220ms var(--kash-motion-easing) both;
+    }
+
+    @for $i from 1 through 10 {
+        .p-datatable-tbody > tr:nth-child(#{$i}),
+        .kash-mobile-dataview .surface-card:nth-child(#{$i}),
+        .kash-list-item:nth-child(#{$i}) {
+            animation-delay: #{($i - 1) * 25}ms;
+        }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+        animation: none !important;
+    }
+}
+
+/* ---------------------------------------------------------------------------
+   Fase 2 · listados de movimientos (gastos / ingresos)
+--------------------------------------------------------------------------- */
+
+/* Tarjetas de resumen del periodo */
+.kash-kpi {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--surface-border);
+    border-radius: var(--content-border-radius);
+    background: color-mix(in srgb, var(--surface-card) 92%, var(--text-color) 3%);
+}
+
+.kash-kpi-label {
+    font-size: 0.75rem;
+    color: var(--text-color-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.kash-kpi-value {
+    font-size: 1.25rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+@media (max-width: 767px) {
+    .kash-kpi {
+        padding: 0.5rem 0.625rem;
+    }
+
+    .kash-kpi-value {
+        font-size: 1rem;
+    }
+}
+
+/* Chips pequeños para metadatos de una fila */
+.kash-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.125rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: var(--text-color-secondary);
+    background: var(--surface-hover);
+    white-space: nowrap;
+
+    .pi {
+        font-size: 0.65rem;
+    }
+}
+
+.kash-chip-warn {
+    color: var(--p-orange-600);
+    background: color-mix(in srgb, var(--p-orange-500) 12%, transparent);
+}
+
+/* Acciones de fila: visibles al pasar el ratón o con foco (siempre visibles sin hover) */
+.kash-row-actions {
+    display: inline-flex;
+    gap: 0.125rem;
+    transition: opacity var(--kash-motion-fast) ease-out;
+}
+
+@media (hover: hover) {
+    .kash-row-actions {
+        opacity: 0;
+    }
+
+    tr:hover .kash-row-actions,
+    tr:focus-within .kash-row-actions {
+        opacity: 1;
+    }
+}
+
+/* Lista compacta móvil */
+.kash-list {
+    display: flex;
+    flex-direction: column;
+    padding-top: 0.75rem;
+}
+
+.kash-list-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 0.25rem;
+    border-bottom: 1px solid var(--surface-border);
+    cursor: pointer;
+    transition: background-color var(--kash-motion-fast) ease-out;
+
+    &:last-child {
+        border-bottom: none;
+    }
+
+    &:active,
+    &:focus-visible {
+        background: var(--surface-hover);
+        outline: none;
+    }
+}
+
+.kash-list-icon {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 0.875rem;
+}
+
+.kash-list-icon-gasto {
+    color: var(--p-red-500);
+    background: color-mix(in srgb, var(--p-red-500) 12%, transparent);
+}
+
+.kash-list-icon-ingreso {
+    color: var(--p-green-500);
+    background: color-mix(in srgb, var(--p-green-500) 12%, transparent);
+}
+
+/* Estado vacío */
+.kash-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 3rem 1rem;
+    text-align: center;
+}
+
+.kash-empty-icon {
+    display: grid;
+    place-items: center;
+    width: 4rem;
+    height: 4rem;
+    margin-bottom: 0.5rem;
+    border-radius: 50%;
+    font-size: 1.75rem;
+    color: var(--primary-color);
+    background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+}
+
+/* Botón flotante "Nuevo" en móvil */
+.kash-fab {
+    position: fixed;
+    right: 1.25rem;
+    bottom: calc(1.25rem + env(safe-area-inset-bottom));
+    z-index: 990;
+
+    .p-button {
+        width: 3.5rem;
+        height: 3.5rem;
+        box-shadow: 0 8px 20px rgb(15 23 42 / 25%);
+    }
+
+    .p-button-icon {
+        font-size: 1.25rem;
+    }
+}
+
+.kash-menu-danger .p-menu-item-content,
+.kash-menu-danger .p-menu-item-icon {
+    color: var(--p-red-500) !important;
+}
+
+.kash-list-icon-traspaso {
+    color: var(--p-blue-500);
+    background: color-mix(in srgb, var(--p-blue-500) 12%, transparent);
+}
+
+/* Estado activo/pausado de los programados */
+.kash-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+    color: var(--text-color-secondary);
+
+    &::before {
+        content: '';
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 50%;
+        background: var(--p-surface-400);
+    }
+}
+
+.kash-status-on {
+    color: var(--p-green-600);
+
+    &::before {
+        background: var(--p-green-500);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--p-green-500) 20%, transparent);
+    }
+}
+
+/* Chip de filtro activo con botón para quitarlo */
+.kash-chip-filter {
+    padding-right: 0.25rem;
+    color: var(--primary-color);
+    background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+
+    button {
+        display: grid;
+        place-items: center;
+        width: 1.1rem;
+        height: 1.1rem;
+        border: none;
+        border-radius: 50%;
+        color: inherit;
+        background: transparent;
+        cursor: pointer;
+
+        &:hover,
+        &:focus-visible {
+            background: color-mix(in srgb, var(--primary-color) 20%, transparent);
+        }
+    }
+}
+
+/* ---------------------------------------------------------------------------
+   Portfolio en vivo
+--------------------------------------------------------------------------- */
+
+/* Destello al subir/bajar un precio (directiva kashFlash) */
+.kash-flash-up,
+.kash-flash-down {
+    border-radius: 4px;
+    animation: kash-flash 900ms ease-out;
+}
+
+.kash-flash-up {
+    --kash-flash-color: color-mix(in srgb, var(--p-green-500) 28%, transparent);
+}
+
+.kash-flash-down {
+    --kash-flash-color: color-mix(in srgb, var(--p-red-500) 28%, transparent);
+}
+
+@keyframes kash-flash {
+    from { background-color: var(--kash-flash-color); }
+    to { background-color: transparent; }
+}
+
+.kash-hero-value {
+    display: inline-block;
+    font-size: clamp(2rem, 6vw, 2.75rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-color);
+}
+
+.kash-hero-currency {
+    font-size: 0.55em;
+    font-weight: 600;
+    color: var(--text-color-secondary);
+}
+
+.kash-hero-change {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin-top: 0.35rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.kash-live-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--p-green-600);
+    background: color-mix(in srgb, var(--p-green-500) 12%, transparent);
+}
+
+.kash-live-pulse {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--p-green-500);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .kash-live-pulse {
+        animation: kash-pulse 1.6s ease-out infinite;
+    }
+}
+
+@keyframes kash-pulse {
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--p-green-500) 60%, transparent); }
+    100% { box-shadow: 0 0 0 7px transparent; }
+}
+
+.kash-period-selector {
+    justify-content: center;
+    width: fit-content;
+    margin: 1rem auto 0;
+}
+
+/* ---------------------------------------------------------------------------
+   Dashboard
+--------------------------------------------------------------------------- */
+.kash-dash-kpi {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--surface-border);
+    border-radius: var(--content-border-radius);
+    background: var(--surface-card);
+}
+
+.kash-dash-kpi-label {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--text-color-secondary);
+
+    .pi {
+        font-size: 0.7rem;
+        opacity: 0.6;
+    }
+}
+
+.kash-dash-kpi-value {
+    font-size: 1.6rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+
+    small {
+        font-size: 0.55em;
+        font-weight: 600;
+        color: var(--text-color-secondary);
+    }
+}
+
+.kash-dash-kpi-foot {
+    margin-top: auto;
+    font-size: 0.78rem;
+    line-height: 1.4;
+    color: var(--text-color-secondary);
+}
+
+.kash-dash-panel {
+    margin-bottom: 0 !important;
+    padding: 1.25rem !important;
+}
+
+.kash-dash-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+    font-weight: 600;
+
+    .pi {
+        margin-right: 0.35rem;
+        color: var(--primary-color);
+    }
+}
+
+.kash-dash-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.55rem 0;
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+    border-bottom: 1px solid var(--surface-border);
+
+    &:last-child {
+        border-bottom: none;
+    }
+
+    .kash-list-icon {
+        width: 2rem;
+        height: 2rem;
+        border-radius: 0.65rem;
+        font-size: 0.8rem;
+    }
+}
+
+.kash-dash-date {
+    min-width: 3.5rem;
+    font-size: 0.75rem;
+    color: var(--text-color-secondary);
+    text-transform: capitalize;
+}
+
+.kash-dash-ok {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+    color: var(--p-green-600);
+}
+
+.kash-bar {
+    height: 0.45rem;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--surface-hover);
+
+    > div {
+        height: 100%;
+        border-radius: inherit;
+        background: var(--p-green-500);
+        transition: width var(--kash-motion-panel) var(--kash-motion-easing);
+
+        &[data-nivel='aviso'] { background: var(--p-orange-500); }
+        &[data-nivel='superado'] { background: var(--p-red-500); }
+    }
+}
+
+.kash-alert {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.6rem 1rem;
+    border-left: 3px solid var(--p-blue-500);
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+    background: color-mix(in srgb, var(--p-blue-500) 8%, transparent);
+
+    &[data-tipo='warning'] { border-color: var(--p-orange-500); background: color-mix(in srgb, var(--p-orange-500) 8%, transparent); }
+    &[data-tipo='danger'] { border-color: var(--p-red-500); background: color-mix(in srgb, var(--p-red-500) 8%, transparent); }
+    &[data-tipo='success'] { border-color: var(--p-green-500); background: color-mix(in srgb, var(--p-green-500) 8%, transparent); }
+}
+
+/* Barra "Escanear ticket" del alta de gastos */
+.kash-scan {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    border: 1px dashed var(--surface-border);
+    border-radius: var(--content-border-radius);
+    background: var(--surface-card);
+}
+
+/* Aviso "Deshacer" tras borrar */
+.kash-undo-toast {
+    width: min(26rem, calc(100vw - 2rem));
+
+    .p-toast-message-content {
+        align-items: center;
+        padding: 0.5rem 0.75rem 0.5rem 1rem;
+    }
+}

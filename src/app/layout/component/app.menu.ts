@@ -101,7 +101,7 @@ export class AppMenu {
                         icon: 'pi pi-fw pi-money-bill',
                         routerLink: ['/formas-pago']
                     },
-                                        {
+                    {
                         label: 'Cuentas',
                         icon: 'pi pi-fw pi-credit-card',
                         routerLink: ['/cuentas']
@@ -173,27 +173,6 @@ export class AppMenu {
                         label: 'Centro de Ayuda', 
                         icon: 'pi pi-fw pi-question-circle', 
                         routerLink: ['/ayuda'] 
-                    }
-                ]
-            },
-            {
-                label: 'Legal',
-                icon: 'pi pi-fw pi-shield',
-                items: [
-                    {
-                        label: 'Aviso Legal',
-                        icon: 'pi pi-fw pi-file',
-                        routerLink: ['/legal/aviso-legal']
-                    },
-                    {
-                        label: 'Política de Privacidad',
-                        icon: 'pi pi-fw pi-lock',
-                        routerLink: ['/legal/privacidad']
-                    },
-                    {
-                        label: 'Política de Cookies',
-                        icon: 'pi pi-fw pi-cookie',
-                        routerLink: ['/legal/cookies']
                     }
                 ]
             }

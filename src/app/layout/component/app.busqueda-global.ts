@@ -24,7 +24,7 @@ interface Resultado {
 const RETARDO_MS = 300;
 const POR_GRUPO = 5;
 
-/** Buscador global (Ctrl+K): movimientos y catálogos desde cualquier pantalla. */
+/** Buscador global (Ctrl+K o /): movimientos y catálogos desde cualquier pantalla. */
 @Component({
     selector: 'app-busqueda-global',
     standalone: true,
@@ -39,7 +39,7 @@ const POR_GRUPO = 5;
         `
     ],
     template: `
-        <button type="button" class="layout-topbar-action" (click)="abrir()" title="Buscar (Ctrl+K)">
+        <button type="button" class="layout-topbar-action" (click)="abrir()" title="Buscar (Ctrl+K o /)">
             <i class="pi pi-search"></i>
         </button>
 
@@ -98,7 +98,8 @@ export class AppBusquedaGlobal {
 
     @HostListener('document:keydown', ['$event'])
     atajo(event: KeyboardEvent): void {
-        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        const escribiendo = (event.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]');
+        if (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') || (event.key === '/' && !escribiendo)) {
             event.preventDefault();
             this.abrir();
         }

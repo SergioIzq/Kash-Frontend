@@ -63,26 +63,19 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
     `],
     template: `
         <ngxc-base-page-template [loading]="traspasosStore.loading() && !traspasosStore.hasData()" [skeletonType]="'table'">
-            <div class="card surface-ground px-4 py-5 md:px-6 lg:px-8">
-                <div class="surface-card shadow-2 border-round p-6">
-                    <p-toolbar class="mb-6 gap-2 p-6">
+            <div class="card surface-ground px-2 py-3 md:px-6 md:py-5 lg:px-8">
+                <div class="surface-card shadow-2 border-round p-4 md:p-6">
+
+                    <p-toolbar styleClass="mb-4 gap-2 p-3 md:p-4">
                         <ng-template #start>
-                            <p-button 
-                                label="Nuevo Traspaso Programado" 
-                                icon="pi pi-plus" 
-                                severity="secondary" 
-                                class="mr-2" 
-                                (onClick)="openNew()" />
+                            @if (!layout.isMobileView()) {
+                                <p-button label="Nuevo traspaso programado" icon="pi pi-plus" (onClick)="openNew()" />
+                            }
                         </ng-template>
 
                         <ng-template #end>
                             <ngxc-help-glossary [config]="glossary" class="mr-2" />
-                            <p-button 
-                                icon="pi pi-refresh" 
-                                severity="secondary" 
-                                outlined 
-                                (onClick)="refreshTable()" 
-                                pTooltip="Actualizar" />
+                            <p-button icon="pi pi-refresh" severity="secondary" [text]="true" [rounded]="true" (onClick)="refreshTable()" pTooltip="Actualizar" ariaLabel="Actualizar" />
                         </ng-template>
                     </p-toolbar>
 
@@ -99,106 +92,55 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                         [showCurrentPageReport]="true"
                         currentPageReportTemplate="Mostrando {first} a {last} de {totalRecords} traspasos programados"
                         [rowsPerPageOptions]="[10, 25, 50]"
-                        [tableStyle]="{ 'min-width': '50rem' }"
-                        styleClass="p-datatable-gridlines"
+                        [tableStyle]="{ 'min-width': '52rem' }"
+                        styleClass="kash-table"
                         [rowHover]="true"
                         dataKey="id"
                     >
                         <ng-template #caption>
-                            <div class="flex flex-col md:flex-row items-center justify-between gap-3 py-3 px-4">
-                                <h5 class="m-0 font-semibold text-xl">Gestión de Traspasos Programados</h5>
+                            <div class="flex flex-col md:flex-row items-center justify-between gap-3 py-2">
+                                <h5 class="m-0 font-semibold text-lg">Traspasos programados</h5>
                                 <p-iconfield class="w-full md:w-auto">
                                     <p-inputicon styleClass="pi pi-search" />
-                                    <input 
-                                        pInputText 
-                                        type="text" 
-                                        [ngModel]="searchTerm()" 
-                                        (ngModelChange)="onSearchChange($event)" 
-                                        placeholder="Buscar traspasos..." 
-                                        class="w-full" />
+                                    <input pInputText type="text" [ngModel]="searchTerm()" (ngModelChange)="onSearchChange($event)" placeholder="Buscar traspasos programados..." class="w-full md:w-72" />
                                 </p-iconfield>
                             </div>
                         </ng-template>
 
                         <ng-template #header>
                             <tr>
-                                <th pSortableColumn="cuentaOrigenNombre" style="min-width:12rem; padding: 1rem">
-                                    Cuenta Origen
-                                    <p-sortIcon field="cuentaOrigenNombre" />
-                                </th>
-                                <th style="min-width:4rem; text-align: center">
-                                    <i class="pi pi-arrow-right text-blue-500"></i>
-                                </th>
-                                <th pSortableColumn="cuentaDestinoNombre" style="min-width:12rem">
-                                    Cuenta Destino
-                                    <p-sortIcon field="cuentaDestinoNombre" />
-                                </th>
-                                <th pSortableColumn="importe" style="min-width:10rem">
-                                    Importe
-                                    <p-sortIcon field="importe" />
-                                </th>
-                                <th pSortableColumn="frecuencia" style="min-width:10rem">
-                                    Frecuencia
-                                    <p-sortIcon field="frecuencia" />
-                                </th>
-                                <th pSortableColumn="fechaEjecucion" style="min-width:12rem">
-                                    Próxima Ejecución
-                                    <p-sortIcon field="fechaEjecucion" />
-                                </th>
-                                <th pSortableColumn="activo" style="min-width:8rem">
-                                    Estado
-                                    <p-sortIcon field="activo" />
-                                </th>
-                                <th style="min-width:10rem">Acciones</th>
+                                <th>Movimiento</th>
+                                <th pSortableColumn="frecuencia" style="width: 9rem">Frecuencia <p-sortIcon field="frecuencia" /></th>
+                                <th pSortableColumn="fechaEjecucion" style="width: 11rem">Próxima <p-sortIcon field="fechaEjecucion" /></th>
+                                <th pSortableColumn="activo" style="width: 8rem">Estado <p-sortIcon field="activo" /></th>
+                                <th pSortableColumn="importe" class="text-right" style="width: 9rem">Importe <p-sortIcon field="importe" /></th>
+                                <th style="width: 6rem"><span class="sr-only">Acciones</span></th>
                             </tr>
                         </ng-template>
 
                         <ng-template #body let-traspaso>
-                            <tr>
-                                <td style="padding: 1rem">
-                                    <div class="flex items-center gap-2">
-                                        <i class="pi pi-wallet text-red-500"></i>
-                                        <span class="font-semibold">{{ traspaso.cuentaOrigenNombre }}</span>
+                            <tr class="cursor-pointer" [class.opacity-60]="!traspaso.activo" (click)="editTraspaso(traspaso)">
+                                <td>
+                                    <div class="flex flex-col gap-1 min-w-0">
+                                        <span class="font-semibold text-900 flex flex-wrap items-center gap-2">{{ traspaso.cuentaOrigenNombre }} <i class="pi pi-arrow-right text-500 text-xs"></i> {{ traspaso.cuentaDestinoNombre }}</span>
+                                        @if (traspaso.descripcion) { <span class="text-sm text-500">{{ traspaso.descripcion }}</span> }
                                     </div>
                                 </td>
-                                <td class="text-center">
-                                    <i class="pi pi-arrow-right text-blue-500 font-bold"></i>
+                                <td><p-tag [value]="traspaso.frecuencia | titlecase" [severity]="getFrecuenciaSeverity(traspaso.frecuencia)" [rounded]="true" /></td>
+                                <td class="whitespace-nowrap">
+                                    <div class="font-medium text-900">{{ traspaso.fechaEjecucion | date: 'd MMM yyyy' }}</div>
+                                    <div class="text-xs text-500">{{ traspaso.fechaEjecucion | date: 'HH:mm' }}</div>
                                 </td>
                                 <td>
-                                    <div class="flex items-center gap-2">
-                                        <i class="pi pi-wallet text-green-500"></i>
-                                        <span class="font-semibold">{{ traspaso.cuentaDestinoNombre }}</span>
-                                    </div>
+                                    <span class="kash-status" [class.kash-status-on]="traspaso.activo">{{ traspaso.activo ? 'Activo' : 'Pausado' }}</span>
                                 </td>
-                                <td>
-                                    <span class="font-bold text-blue-600">{{ traspaso.importe | hideAmount:'currency' }}</span>
+                                <td class="text-right whitespace-nowrap">
+                                    <span class="font-semibold text-blue-500">{{ traspaso.importe | hideAmount:'currency' }}</span>
                                 </td>
-                                <td>
-                                    <p-tag [value]="traspaso.frecuencia" [severity]="getFrecuenciaSeverity(traspaso.frecuencia)" />
-                                </td>
-                                <td>
-                                    {{ traspaso.fechaEjecucion | date: 'dd/MM/yyyy HH:mm' }}
-                                </td>
-                                <td>
-                                    <p-tag 
-                                        [value]="traspaso.activo ? 'Activo' : 'Inactivo'" 
-                                        [severity]="traspaso.activo ? 'success' : 'danger'" />
-                                </td>
-                                <td>
-                                    <div class="flex gap-2">
-                                        <p-button 
-                                            icon="pi pi-pencil" 
-                                            [rounded]="true" 
-                                            [outlined]="true" 
-                                            (onClick)="editTraspaso(traspaso)" 
-                                            pTooltip="Editar" />
-                                        <p-button 
-                                            icon="pi pi-trash" 
-                                            severity="danger" 
-                                            [rounded]="true" 
-                                            [outlined]="true" 
-                                            (onClick)="deleteTraspaso(traspaso)" 
-                                            pTooltip="Eliminar" />
+                                <td class="text-right">
+                                    <div class="kash-row-actions">
+                                        <p-button icon="pi pi-pencil" severity="secondary" [text]="true" [rounded]="true" ariaLabel="Editar" pTooltip="Editar" tooltipPosition="top" (click)="$event.stopPropagation(); editTraspaso(traspaso)" />
+                                        <p-button icon="pi pi-trash" severity="danger" [text]="true" [rounded]="true" ariaLabel="Eliminar" pTooltip="Eliminar" tooltipPosition="top" (click)="$event.stopPropagation(); deleteTraspaso(traspaso)" />
                                     </div>
                                 </td>
                             </tr>
@@ -206,37 +148,17 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
 
                         <ng-template #loadingbody>
                             <tr>
-                                <td style="padding: 1rem"><p-skeleton width="80%" /></td>
-                                <td><p-skeleton width="20px" /></td>
-                                <td><p-skeleton width="80%" /></td>
-                                <td><p-skeleton width="70%" /></td>
-                                <td><p-skeleton width="70%" /></td>
-                                <td><p-skeleton width="70%" /></td>
-                                <td><p-skeleton width="70%" /></td>
-                                <td>
-                                    <div class="flex gap-2">
-                                        <p-skeleton shape="circle" size="2.5rem" />
-                                        <p-skeleton shape="circle" size="2.5rem" />
-                                        <p-skeleton shape="circle" size="2.5rem" />
-                                    </div>
-                                </td>
+                                <td><div class="flex flex-col gap-2"><p-skeleton width="60%" /><p-skeleton width="40%" height=".8rem" /></div></td>
+                                <td><p-skeleton width="5rem" height="1.4rem" borderRadius="1rem" /></td>
+                                <td><p-skeleton width="6rem" /></td>
+                                <td><p-skeleton width="4rem" /></td>
+                                <td><p-skeleton width="5rem" styleClass="ml-auto" /></td>
+                                <td></td>
                             </tr>
                         </ng-template>
 
                         <ng-template #emptymessage>
-                            <tr>
-                                <td colspan="8" style="padding: 2rem">
-                                    <div class="text-center py-8">
-                                        <i class="pi pi-inbox text-500 text-5xl mb-3"></i>
-                                        <p class="text-900 font-semibold text-xl mb-2">No hay traspasos programados</p>
-                                        <p class="text-600 mb-4">Comienza agregando tu primer traspaso programado</p>
-                                        <p-button 
-                                            label="Crear Traspaso Programado" 
-                                            icon="pi pi-plus" 
-                                            (onClick)="openNew()" />
-                                    </div>
-                                </td>
-                            </tr>
+                            <tr><td colspan="6"><ng-container *ngTemplateOutlet="vacio" /></td></tr>
                         </ng-template>
                     </p-table>
                     } @else {
@@ -253,46 +175,24 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                         currentPageReportTemplate="{first}-{last} de {totalRecords}"
                     >
                         <ng-template #header>
-                            <div class="flex flex-col gap-3 py-2">
-                                <h5 class="m-0 font-semibold text-lg">Traspasos Programados</h5>
-                                <p-iconfield>
-                                    <p-inputicon styleClass="pi pi-search" />
-                                    <input pInputText type="text" [ngModel]="searchTerm()" (ngModelChange)="onSearchChange($event)" placeholder="Buscar..." class="w-full" />
-                                </p-iconfield>
-                            </div>
+                            <p-iconfield>
+                                <p-inputicon styleClass="pi pi-search" />
+                                <input pInputText type="text" [ngModel]="searchTerm()" (ngModelChange)="onSearchChange($event)" placeholder="Buscar traspasos programados..." class="w-full" />
+                            </p-iconfield>
                         </ng-template>
 
                         <ng-template #list let-traspasos>
-                            <div class="flex flex-col gap-4 pt-4">
+                            <div class="kash-list">
                                 @for (traspaso of traspasos; track traspaso.id) {
-                                    <div class="surface-card rounded-xl border border-surface-200 dark:border-surface-700 border-l-4 border-l-blue-500 shadow-sm p-4">
-                                        <div class="flex justify-between items-center gap-3 pb-3 border-b border-surface-200 dark:border-surface-700">
-                                            <span class="font-bold text-blue-500 text-lg whitespace-nowrap">{{ traspaso.importe | hideAmount:'currency' }}</span>
-                                            <p-tag [value]="traspaso.activo ? 'Activo' : 'Inactivo'" [severity]="traspaso.activo ? 'success' : 'danger'" />
+                                    <div class="kash-list-item" [class.opacity-60]="!traspaso.activo" role="button" tabindex="0" (click)="editTraspaso(traspaso)" (keydown.enter)="editTraspaso(traspaso)">
+                                        <div class="kash-list-icon kash-list-icon-traspaso"><i class="pi pi-sync"></i></div>
+                                        <div class="flex-1 min-w-0">
+                                            <div class="font-semibold text-900 truncate">{{ traspaso.cuentaOrigenNombre }} → {{ traspaso.cuentaDestinoNombre }}</div>
+                                            <div class="text-xs text-500 truncate">{{ traspaso.frecuencia | titlecase }} · próxima {{ traspaso.fechaEjecucion | date: 'd MMM' }}@if (!traspaso.activo) { · pausado }</div>
                                         </div>
-
-                                        <div class="grid grid-cols-2 gap-x-4 gap-y-3 py-3">
-                                            <div class="flex flex-col gap-1 min-w-0">
-                                                <span class="text-xs text-400 uppercase tracking-wide"><i class="pi pi-wallet text-red-500 mr-1"></i>Origen</span>
-                                                <span class="text-sm text-700 truncate">{{ traspaso.cuentaOrigenNombre || '—' }}</span>
-                                            </div>
-                                            <div class="flex flex-col gap-1 min-w-0">
-                                                <span class="text-xs text-400 uppercase tracking-wide"><i class="pi pi-wallet text-green-500 mr-1"></i>Destino</span>
-                                                <span class="text-sm text-700 truncate">{{ traspaso.cuentaDestinoNombre || '—' }}</span>
-                                            </div>
-                                            <div class="flex flex-col gap-1 min-w-0">
-                                                <span class="text-xs text-400 uppercase tracking-wide"><i class="pi pi-sync mr-1"></i>Frecuencia</span>
-                                                <div><p-tag [value]="traspaso.frecuencia" [severity]="getFrecuenciaSeverity(traspaso.frecuencia)" /></div>
-                                            </div>
-                                            <div class="flex flex-col gap-1 min-w-0">
-                                                <span class="text-xs text-400 uppercase tracking-wide"><i class="pi pi-calendar-clock mr-1"></i>Próxima Ejecución</span>
-                                                <span class="text-sm text-700 truncate">{{ traspaso.fechaEjecucion | date: 'dd/MM/yyyy HH:mm' }}</span>
-                                            </div>
-                                        </div>
-
-                                        <div class="flex justify-end gap-2 pt-3 border-t border-surface-200 dark:border-surface-700">
-                                            <p-button icon="pi pi-pencil" label="Editar" severity="secondary" [outlined]="true" size="small" (onClick)="editTraspaso(traspaso)" />
-                                            <p-button icon="pi pi-trash" label="Eliminar" severity="danger" [outlined]="true" size="small" (onClick)="deleteTraspaso(traspaso)" />
+                                        <div class="flex items-center gap-1">
+                                            <span class="font-semibold text-blue-500 whitespace-nowrap">{{ traspaso.importe | hideAmount:'currency' }}</span>
+                                            <p-button icon="pi pi-trash" severity="danger" [text]="true" [rounded]="true" size="small" ariaLabel="Eliminar" (click)="$event.stopPropagation(); deleteTraspaso(traspaso)" />
                                         </div>
                                     </div>
                                 }
@@ -300,26 +200,29 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                         </ng-template>
 
                         <ng-template #empty>
-                            <div class="text-center py-8">
-                                <i class="pi pi-inbox text-500 text-5xl mb-3"></i>
-                                <p class="text-900 font-semibold text-xl mb-2">No hay traspasos programados</p>
-                                <p class="text-600 mb-4">Comienza agregando tu primer traspaso programado</p>
-                                <p-button label="Crear Traspaso Programado" icon="pi pi-plus" (onClick)="openNew()" />
-                            </div>
+                            <ng-container *ngTemplateOutlet="vacio" />
                         </ng-template>
                     </p-dataView>
+                    }
+
+                    <ng-template #vacio>
+                        <div class="kash-empty">
+                            <div class="kash-empty-icon"><i class="pi pi-sync"></i></div>
+                            <p class="text-900 font-semibold text-lg m-0">No hay traspasos programados</p>
+                            <p class="text-500 m-0">Programa los traspasos que se repiten (ahorro mensual, aportaciones…) y se harán solos.</p>
+                            <p-button label="Nuevo traspaso programado" icon="pi pi-plus" class="mt-2" (onClick)="openNew()" />
+                        </div>
+                    </ng-template>
+
+                    @if (layout.isMobileView()) {
+                        <p-button class="kash-fab" icon="pi pi-plus" [rounded]="true" ariaLabel="Nuevo traspaso programado" (onClick)="openNew()" />
                     }
                 </div>
             </div>
         </ngxc-base-page-template>
 
         <!-- Modal de Formulario -->
-        <app-traspaso-programado-form-modal
-            [visible]="dialog()"
-            [traspasoProgramado]="currentTraspaso()"
-            (save)="saveTraspaso($event)"
-            (cancel)="hideDialog()"
-        />
+        <app-traspaso-programado-form-modal [visible]="dialog()" [traspasoProgramado]="currentTraspaso()" (save)="saveTraspaso($event)" (cancel)="hideDialog()" />
     `
 })
 export class TraspasosProgramadosListPage {
@@ -362,12 +265,11 @@ export class TraspasosProgramadosListPage {
             {
                 title: 'Columnas',
                 rows: [
-                    { term: 'Cuenta Origen', def: 'Cuenta desde la que se descontará el importe.' },
-                    { term: 'Cuenta Destino', def: 'Cuenta que recibirá el importe.' },
+                    { term: 'Movimiento', def: 'Cuenta de origen → cuenta de destino del traspaso, con la descripción debajo.' },
                     { term: 'Importe', def: 'Cantidad a transferir en cada ejecución.' },
                     { term: 'Frecuencia', def: 'Periodicidad con la que se ejecuta.' },
                     { term: 'Próxima Ejecución', def: 'Fecha y hora estimada de la siguiente ejecución.' },
-                    { term: 'Estado', def: 'Indica si la programación está activa o inactiva.' },
+                    { term: 'Estado', def: 'Activo (punto verde) o Pausado (gris). Las programaciones pausadas se muestran atenuadas y no se ejecutan.' },
                     { term: 'Acciones', def: 'Permite editar o eliminar la programación.' }
                 ]
             }

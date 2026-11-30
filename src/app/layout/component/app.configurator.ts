@@ -3,6 +3,7 @@ import { Component, computed, inject, PLATFORM_ID, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { $t, updatePreset, updateSurfacePalette } from '@primeuix/themes';
+import { kashThemeOverrides } from '../kash-theme';
 import Aura from '@primeuix/themes/aura';
 import { PrimeNG } from 'primeng/config';
 import { SelectButtonModule } from 'primeng/selectbutton';
@@ -461,7 +462,7 @@ export class AppConfigurator {
         this.presetCargado.set(preset);
         this.layoutService.layoutConfig.update((state) => ({ ...state, preset: event }));
         const surfacePalette = this.surfaces.find((s) => s.name === this.selectedSurfaceColor())?.palette;
-        $t().preset(preset).preset(this.getPresetExt()).surfacePalette(surfacePalette).use({ useDefaultOptions: true });
+        $t().preset(preset).preset(kashThemeOverrides).preset(this.getPresetExt()).surfacePalette(surfacePalette).use({ useDefaultOptions: true });
     }
 
     onMenuModeChange(event: string) {

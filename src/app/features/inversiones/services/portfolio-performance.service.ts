@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, forkJoin, of } from 'rxjs';
-import { map, catchError } from 'rxjs/operators';
+import { Observable, forkJoin, of, timer } from 'rxjs';
+import { map, catchError, retry } from 'rxjs/operators';
 import { Inversion } from '@/core/models/inversion.model';
 
 // ── Tipos públicos ──────────────────────────────────────────────────────────
@@ -100,7 +100,10 @@ export class PortfolioPerformanceService {
                 .map((inv) => inv.ticker.toUpperCase())
         )];
 
-        if (!tickers.length) return of(this.emptyChart(periodo));
+        if (!tickers.length) {
+            console.warn('[Portfolio] Gráfica vacía: ninguna inversión tiene ticker de mercado', inversiones.map((i) => ({ tipo: i.tipo, ticker: i.ticker })));
+            return of(this.emptyChart(periodo));
+        }
 
         return forkJoin(tickers.map((t) => this.fetchOHLC(t, config.interval, config.range))).pipe(
             map((results) => {
@@ -108,7 +111,10 @@ export class PortfolioPerformanceService {
                 tickers.forEach((t, i) => { if (results[i]) hist[t] = results[i]!; });
                 return this.buildChartData(periodo, inversiones, cotizacionesActuales, hist);
             }),
-            catchError(() => of(this.emptyChart(periodo)))
+            catchError((err) => {
+                console.error('[Portfolio] Error al construir la gráfica', err);
+                return of(this.emptyChart(periodo));
+            })
         );
     }
 
@@ -144,8 +150,17 @@ export class PortfolioPerformanceService {
     private fetchOHLC(ticker: string, interval: string, range: string): Observable<YahooChartResult | null> {
         const url = `${this.yahooUrl}/${encodeURIComponent(ticker)}?interval=${interval}&range=${range}`;
         return this.http.get<YahooChartResponse>(url).pipe(
-            map((r) => r?.chart?.result?.[0] ?? null),
-            catchError(() => of(null))
+            // Yahoo limita ráfagas de peticiones (429): se reintenta con espera creciente.
+            retry({ count: 2, delay: (_err, intento) => timer(800 * intento) }),
+            map((r) => {
+                const res = r?.chart?.result?.[0] ?? null;
+                if (!res?.timestamp?.length) console.warn(`[Portfolio] Yahoo no devuelve histórico para ${ticker} (${interval}/${range})`, r?.chart?.error ?? '');
+                return res;
+            }),
+            catchError((err) => {
+                console.warn(`[Portfolio] Sin histórico para ${ticker} (${interval}/${range})`, err?.status ?? err);
+                return of(null);
+            })
         );
     }
 
@@ -155,12 +170,35 @@ export class PortfolioPerformanceService {
         cotizacionesActuales: Record<string, number>,
         histories: Record<string, YahooChartResult>
     ): PortfolioChartData {
+        // Los activos sin histórico (fondos, tickers sin datos intradía…) no deben romper la gráfica:
+        // se descartan aquí y más abajo se valoran con su precio actual.
+        histories = Object.fromEntries(
+            Object.entries(histories).filter(([, h]) => h?.timestamp?.length && h.indicators?.quote?.[0]?.close)
+        );
+
         // Unión de todos los timestamps disponibles
         const allTs = new Set<number>();
         for (const h of Object.values(histories)) h.timestamp.forEach((t) => allTs.add(t));
+        // Una compra hecha dentro del período entra en la gráfica en su fecha, valorada a precio de compra
+        // (si no, una compra posterior al último dato de mercado —p. ej. en fin de semana— deja la gráfica vacía).
+        // También se añade "ahora", que más abajo toma el precio en tiempo real.
+        const compraTs = (inv: Inversion) => new Date(inv.fechaCompra).getTime() / 1000;
+        const ahoraTs = Math.floor(Date.now() / 1000);
+        if (allTs.size) {
+            const inicioPeriodo = Math.min(...allTs);
+            for (const inv of inversiones) {
+                const t = compraTs(inv);
+                if (inv.tipo !== 'mercado_privado' && t > inicioPeriodo && t < ahoraTs) allTs.add(t);
+            }
+            if (ahoraTs > Math.max(...allTs)) allTs.add(ahoraTs);
+        }
+
         const sortedTs = [...allTs].sort((a, b) => a - b);
 
-        if (!sortedTs.length) return this.emptyChart(periodo);
+        if (!sortedTs.length) {
+            console.warn(`[Portfolio] Gráfica ${periodo} vacía: ningún ticker tiene histórico`, Object.keys(histories));
+            return this.emptyChart(periodo);
+        }
 
         const labels: string[] = [];
         const values: number[] = [];
@@ -173,7 +211,8 @@ export class PortfolioPerformanceService {
                 if (inv.tipo === 'mercado_privado') continue;
                 const ticker = inv.ticker.toUpperCase();
                 // Excluir posiciones que aún no existían en este punto
-                if (new Date(inv.fechaCompra).getTime() / 1000 > ts) continue;
+                const comprada = compraTs(inv);
+                if (comprada > ts) continue;
 
                 const h = histories[ticker];
                 if (!h) {
@@ -185,9 +224,13 @@ export class PortfolioPerformanceService {
                 // Cierre más reciente sin superar el timestamp actual
                 const closes = h.indicators.quote[0].close;
                 let precio: number | null = null;
+                let precioTs = 0;
                 for (let i = h.timestamp.length - 1; i >= 0; i--) {
-                    if (h.timestamp[i] <= ts && closes[i] != null) { precio = closes[i]; break; }
+                    if (h.timestamp[i] <= ts && closes[i] != null) { precio = closes[i]; precioTs = h.timestamp[i]; break; }
                 }
+                // Comprada dentro del histórico y sin cotización posterior a la compra: vale lo que se pagó.
+                // (Una posición antigua sin cierre en este punto se omite, como antes, para no crear picos.)
+                if (precio == null ? comprada >= h.timestamp[0] : precioTs < comprada) precio = inv.precioCompra;
 
                 if (precio != null) { total += inv.cantidad * precio; hasData = true; }
             }
@@ -196,6 +239,14 @@ export class PortfolioPerformanceService {
                 labels.push(formatLabel(ts, periodo));
                 values.push(Math.round(total * 100) / 100);
             }
+        }
+
+        if (!values.length) {
+            console.warn(`[Portfolio] Gráfica ${periodo} vacía: hay histórico pero ninguna posición tiene precio en esas fechas`, {
+                tickersConHistorico: Object.keys(histories),
+                primeraFecha: new Date(sortedTs[0] * 1000),
+                posiciones: inversiones.map((i) => ({ ticker: i.ticker, fechaCompra: i.fechaCompra, cantidad: i.cantidad }))
+            });
         }
 
         // Sustituir el último punto por precio de mercado actual (tiempo real)

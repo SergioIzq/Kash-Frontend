@@ -97,7 +97,7 @@ import { LayoutService } from '@/layout/service/layout.service';
                         currentPageReportTemplate="Mostrando {first} a {last} de {totalRecords} reglas"
                         [rowsPerPageOptions]="[10, 25, 50]"
                         [tableStyle]="{ 'min-width': '60rem' }"
-                        styleClass="p-datatable-gridlines"
+                        styleClass="kash-table"
                         [rowHover]="true"
                         dataKey="id"
                     >
