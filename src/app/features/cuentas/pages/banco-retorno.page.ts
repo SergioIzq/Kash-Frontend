@@ -1,11 +1,12 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { SelectModule } from 'primeng/select';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
-import { BancaService, ConexionBancaria } from '@/core/services/api/banca.service';
+import { BancaService, ConexionBancaria, SincronizacionBancaria } from '@/core/services/api/banca.service';
 import { CuentaService } from '@/core/services/api/cuenta.service';
 import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
 
@@ -36,6 +37,31 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                 <h2 class="text-xl font-bold mt-0 mb-1 flex items-center gap-2"><i class="pi pi-check-circle text-green-500"></i> {{ c.banco }} conectado</h2>
                 <p class="text-600 mt-0 mb-4">Elige con qué cuenta de Kash se corresponde cada cuenta del banco. Solo se importarán los movimientos de las cuentas vinculadas.</p>
 
+                @if (cargandoSincronizacion()) {
+                    <div class="flex items-center gap-2 text-500 text-sm mb-3">
+                        <i class="pi pi-spin pi-spinner"></i> Esperando la primera sincronización de saldos y movimientos…
+                    </div>
+                } @else if (errorConsultaSincronizacion()) {
+                    <div class="text-red-500 text-sm mb-3" role="alert">
+                        {{ errorConsultaSincronizacion() }}
+                        <p-button label="Reintentar consulta" icon="pi pi-refresh" [text]="true" size="small" (onClick)="consultarSincronizacion()" />
+                    </div>
+                } @else if (sincronizacion(); as sync) {
+                    @if (sync.estado === 'pendiente' || sync.estado === 'en_curso') {
+                        <div class="flex items-center gap-2 text-primary text-sm mb-3">
+                            <i class="pi pi-spin pi-spinner"></i> Sincronizando por primera vez… Los saldos y movimientos aparecerán al terminar.
+                        </div>
+                    } @else if (sync.estado === 'completada') {
+                        <div class="text-green-600 text-sm mb-3" role="status">
+                            Primera sincronización completada. {{ sync.nuevos }} movimiento(s) nuevo(s) para revisar.
+                        </div>
+                    } @else {
+                        <div class="text-red-500 text-sm mb-3" role="alert">
+                            No se pudo completar la primera sincronización: {{ sync.error || 'Error desconocido.' }}
+                        </div>
+                    }
+                }
+
                 @for (cb of c.cuentas; track cb.cuentaBancoId) {
                     <div class="kash-banco-cuenta">
                         <div class="min-w-0">
@@ -59,13 +85,18 @@ export class BancoRetornoPage {
     private readonly router = inject(Router);
     private readonly banca = inject(BancaService);
     private readonly cuentaService = inject(CuentaService);
+    private readonly destroyRef = inject(DestroyRef);
 
     estado = signal<'conectando' | 'listo' | 'error'>('conectando');
     error = signal('');
     conexion = signal<ConexionBancaria | null>(null);
     cuentasKash = signal<{ id: string; nombre: string }[]>([]);
     guardando = signal(false);
+    cargandoSincronizacion = signal(false);
+    sincronizacion = signal<SincronizacionBancaria | null>(null);
+    errorConsultaSincronizacion = signal<string | null>(null);
     vinculos: Record<string, string | null> = {};
+    private consultaEnCurso = false;
 
     constructor() {
         this.completar();
@@ -89,6 +120,7 @@ export class BancoRetornoPage {
             }
             this.conexion.set(conexion);
             this.estado.set('listo');
+            this.consultarSincronizacion();
             // Quita code/state de la URL para que no se reutilicen al recargar.
             this.router.navigate([], { queryParams: {}, replaceUrl: true });
         } catch (err) {
@@ -99,6 +131,57 @@ export class BancoRetornoPage {
     private fallar(mensaje: string): void {
         this.error.set(mensaje);
         this.estado.set('error');
+    }
+
+    consultarSincronizacion(): void {
+        const conexion = this.conexion();
+        if (!conexion || this.consultaEnCurso) return;
+        this.consultaEnCurso = true;
+        this.cargandoSincronizacion.set(true);
+        this.errorConsultaSincronizacion.set(null);
+        this.banca.estadoSincronizacion(conexion.id).then((estado) => {
+            if (this.destroyRef.destroyed) return;
+            this.recibirEstadoSincronizacion(conexion, estado);
+        }).catch((error: unknown) => {
+            if (!this.destroyRef.destroyed) {
+                this.errorConsultaSincronizacion.set(this.mensajeError(error));
+                this.cargandoSincronizacion.set(false);
+            }
+        }).finally(() => {
+            this.consultaEnCurso = false;
+        });
+    }
+
+    private recibirEstadoSincronizacion(conexion: ConexionBancaria, estado: SincronizacionBancaria): void {
+        this.sincronizacion.set(estado);
+        this.cargandoSincronizacion.set(false);
+        if (estado.estado === 'pendiente' || estado.estado === 'en_curso') {
+            this.banca.vigilarSincronizacion(conexion.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+                next: (actualizado) => {
+                    this.sincronizacion.set(actualizado);
+                    if (actualizado.estado === 'completada') void this.refrescarConexion(conexion.id);
+                },
+                error: (error: unknown) => this.errorConsultaSincronizacion.set(this.mensajeError(error))
+            });
+        } else if (estado.estado === 'completada') {
+            void this.refrescarConexion(conexion.id);
+        }
+    }
+
+    private async refrescarConexion(conexionId: string): Promise<void> {
+        try {
+            const conexiones = await this.banca.conexiones();
+            if (this.destroyRef.destroyed) return;
+            const actualizada = conexiones.find((item) => item.id === conexionId);
+            if (actualizada) this.conexion.set(actualizada);
+        } catch (error) {
+            if (!this.destroyRef.destroyed) this.errorConsultaSincronizacion.set(this.mensajeError(error));
+        }
+    }
+
+    private mensajeError(error: unknown): string {
+        const err = error as { userMessage?: string; message?: string };
+        return err.userMessage || err.message || 'No se pudo consultar el estado de la primera sincronización.';
     }
 
     async guardar(): Promise<void> {
