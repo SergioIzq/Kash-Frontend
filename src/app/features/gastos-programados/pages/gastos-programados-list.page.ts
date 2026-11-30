@@ -1,4 +1,4 @@
-import { Component, inject, ChangeDetectionStrategy, ViewChild } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy, ViewChild, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
@@ -14,15 +14,17 @@ import { GastosProgramadosStore } from '../stores/gastos-programados.store';
 import { GastoProgramado } from '@/core/models/gasto-programado.model';
 import { BasePageComponent, BasePageTemplateComponent, ListLazyLoadEvent, HelpGlossaryComponent, GlossaryConfig } from '@sergioizq/ngx-crud-ui';
 import { DataViewModule } from 'primeng/dataview';
+import { TooltipModule } from 'primeng/tooltip';
 import { LayoutService } from '@/layout/service/layout.service';
 import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
 import { GastoProgramadoFormModalComponent } from '../components/gasto-programado-form-modal.component';
 import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
+import { SugerenciasRecurrentesComponent } from '../components/sugerencias-recurrentes.component';
 
 @Component({
     selector: 'app-gastos-programados-list-page',
     standalone: true,
-    imports: [CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, TagModule, DataViewModule, BasePageTemplateComponent, GastoProgramadoFormModalComponent, HelpGlossaryComponent, HideAmountPipe],
+    imports: [CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, TagModule, DataViewModule, TooltipModule, BasePageTemplateComponent, GastoProgramadoFormModalComponent, HelpGlossaryComponent, HideAmountPipe, SugerenciasRecurrentesComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
     styles: [`
         /* Toolbar responsive en móvil */
@@ -44,21 +46,24 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
         }
     `],
     template: `
-        <ngxc-base-page-template [loading]="gastosStore.loading()" [skeletonType]="'table'">
-            <div class="card surface-ground px-4 py-5 md:px-6 lg:px-8">
-                <div class="surface-card shadow-2 border-round p-6">
+        <ngxc-base-page-template [loading]="gastosStore.loading() && gastosStore.gastosProgramados().length === 0" [skeletonType]="'table'">
+            <div class="card surface-ground px-2 py-3 md:px-6 md:py-5 lg:px-8">
+                <div class="surface-card shadow-2 border-round p-4 md:p-6">
 
-                    <p-toolbar styleClass="mb-6 gap-2 p-6">
+                    <p-toolbar styleClass="mb-4 gap-2 p-3 md:p-4">
                         <ng-template #start>
-                            <p-button label="Nuevo Gasto Programado" icon="pi pi-plus" severity="secondary" class="mr-2" (onClick)="openNew()" />
+                            @if (!layout.isMobileView()) {
+                                <p-button label="Nuevo gasto programado" icon="pi pi-plus" (onClick)="openNew()" />
+                            }
                         </ng-template>
 
                         <ng-template #end>
                             <ngxc-help-glossary [config]="glossary" class="mr-2" />
-                            <p-button icon="pi pi-refresh" severity="secondary" outlined (onClick)="refreshTable()" pTooltip="Actualizar" />
+                            <p-button icon="pi pi-refresh" severity="secondary" [text]="true" [rounded]="true" (onClick)="refreshTable()" pTooltip="Actualizar" ariaLabel="Actualizar" />
                         </ng-template>
                     </p-toolbar>
 
+                    <app-sugerencias-recurrentes [refresco]="refrescoSugerencias()" (programar)="programarSugerencia($event)" />
                     @if (!layout.isMobileView()) {
                     <p-table
                         #dt
@@ -72,61 +77,55 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                         [showCurrentPageReport]="true"
                         currentPageReportTemplate="Mostrando {first} a {last} de {totalRecords} gastos programados"
                         [rowsPerPageOptions]="[10, 25, 50]"
-                        [tableStyle]="{ 'min-width': '50rem' }"
-                        styleClass="p-datatable-gridlines"
+                        [tableStyle]="{ 'min-width': '52rem' }"
+                        styleClass="kash-table"
                         [rowHover]="true"
                         dataKey="id"
                     >
                         <ng-template #caption>
-                            <div class="flex flex-col md:flex-row items-center justify-between gap-3 py-3 px-4">
-                                <h5 class="m-0 font-semibold text-xl">Gestión de Gastos Programados</h5>
+                            <div class="flex flex-col md:flex-row items-center justify-between gap-3 py-2">
+                                <h5 class="m-0 font-semibold text-lg">Gastos programados</h5>
                                 <p-iconfield class="w-full md:w-auto">
                                     <p-inputicon styleClass="pi pi-search" />
-                                    <input pInputText type="text" [(ngModel)]="searchTerm" (input)="onSearchChange($event)" placeholder="Buscar gastos programados..." class="w-full" />
+                                    <input pInputText type="text" [(ngModel)]="searchTerm" (input)="onSearchChange($event)" placeholder="Buscar gastos programados..." class="w-full md:w-72" />
                                 </p-iconfield>
                             </div>
                         </ng-template>
 
                         <ng-template #header>
                             <tr>
-                                <th pSortableColumn="importe" style="min-width:10rem; padding: 1rem">
-                                    Importe
-                                    <p-sortIcon field="importe" />
-                                </th>
-                                <th pSortableColumn="frecuencia" style="min-width:10rem">
-                                    Frecuencia
-                                    <p-sortIcon field="frecuencia" />
-                                </th>
-                                <th pSortableColumn="fechaEjecucion" style="min-width:12rem">
-                                    Próxima Ejecución
-                                    <p-sortIcon field="fechaEjecucion" />
-                                </th>
-                                <th pSortableColumn="activo" style="min-width:8rem">
-                                    Estado
-                                    <p-sortIcon field="activo" />
-                                </th>
-                                <th style="min-width:10rem">Acciones</th>
+                                <th>Concepto</th>
+                                <th pSortableColumn="frecuencia" style="width: 9rem">Frecuencia <p-sortIcon field="frecuencia" /></th>
+                                <th pSortableColumn="fechaEjecucion" style="width: 11rem">Próxima <p-sortIcon field="fechaEjecucion" /></th>
+                                <th pSortableColumn="activo" style="width: 8rem">Estado <p-sortIcon field="activo" /></th>
+                                <th pSortableColumn="importe" class="text-right" style="width: 9rem">Importe <p-sortIcon field="importe" /></th>
+                                <th style="width: 6rem"><span class="sr-only">Acciones</span></th>
                             </tr>
                         </ng-template>
 
                         <ng-template #body let-gasto>
-                            <tr>
-                                <td style="padding: 1rem">
-                                    <span class="font-bold text-red-600">{{ gasto.importe | hideAmount:'currency' }}</span>
+                            <tr class="cursor-pointer" [class.opacity-60]="!gasto.activo" (click)="editGasto(gasto)">
+                                <td>
+                                    <div class="flex flex-col gap-1 min-w-0">
+                                        <span class="font-semibold text-900">{{ gasto.conceptoNombre || 'Sin concepto' }}</span>
+                                        <span class="text-sm text-500">{{ gasto.proveedorNombre }}@if (gasto.proveedorNombre && gasto.cuentaNombre) { · }{{ gasto.cuentaNombre }}</span>
+                                    </div>
+                                </td>
+                                <td><p-tag [value]="gasto.frecuencia | titlecase" [severity]="getFrecuenciaSeverity(gasto.frecuencia)" [rounded]="true" /></td>
+                                <td class="whitespace-nowrap">
+                                    <div class="font-medium text-900">{{ gasto.fechaEjecucion | date: 'd MMM yyyy' }}</div>
+                                    <div class="text-xs text-500">{{ gasto.fechaEjecucion | date: 'HH:mm' }}</div>
                                 </td>
                                 <td>
-                                    <p-tag [value]="gasto.frecuencia" [severity]="getFrecuenciaSeverity(gasto.frecuencia)" />
+                                    <span class="kash-status" [class.kash-status-on]="gasto.activo">{{ gasto.activo ? 'Activo' : 'Pausado' }}</span>
                                 </td>
-                                <td>
-                                    {{ gasto.fechaEjecucion | date: 'dd/MM/yyyy HH:mm' }}
+                                <td class="text-right whitespace-nowrap">
+                                    <span class="font-semibold text-red-500">- {{ gasto.importe | hideAmount:'currency' }}</span>
                                 </td>
-                                <td>
-                                    <p-tag [value]="gasto.activo ? 'Activo' : 'Inactivo'" [severity]="gasto.activo ? 'success' : 'danger'" />
-                                </td>
-                                <td>
-                                    <div class="flex gap-2">
-                                        <p-button icon="pi pi-pencil" class="mr-2" [rounded]="true" [outlined]="true" (click)="editGasto(gasto)" pTooltip="Editar" />
-                                        <p-button icon="pi pi-trash" severity="danger" [rounded]="true" [outlined]="true" (click)="deleteGasto(gasto)" pTooltip="Eliminar" />
+                                <td class="text-right">
+                                    <div class="kash-row-actions">
+                                        <p-button icon="pi pi-pencil" severity="secondary" [text]="true" [rounded]="true" ariaLabel="Editar" pTooltip="Editar" tooltipPosition="top" (click)="$event.stopPropagation(); editGasto(gasto)" />
+                                        <p-button icon="pi pi-trash" severity="danger" [text]="true" [rounded]="true" ariaLabel="Eliminar" pTooltip="Eliminar" tooltipPosition="top" (click)="$event.stopPropagation(); deleteGasto(gasto)" />
                                     </div>
                                 </td>
                             </tr>
@@ -134,31 +133,17 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
 
                         <ng-template #loadingbody>
                             <tr>
-                                <td style="padding: 1rem"><p-skeleton width="80%" /></td>
-                                <td><p-skeleton width="70%" /></td>
-                                <td><p-skeleton width="70%" /></td>
-                                <td><p-skeleton width="70%" /></td>
-                                <td>
-                                    <div class="flex gap-2">
-                                        <p-skeleton shape="circle" size="2.5rem" />
-                                        <p-skeleton shape="circle" size="2.5rem" />
-                                        <p-skeleton shape="circle" size="2.5rem" />
-                                    </div>
-                                </td>
+                                <td><div class="flex flex-col gap-2"><p-skeleton width="60%" /><p-skeleton width="40%" height=".8rem" /></div></td>
+                                <td><p-skeleton width="5rem" height="1.4rem" borderRadius="1rem" /></td>
+                                <td><p-skeleton width="6rem" /></td>
+                                <td><p-skeleton width="4rem" /></td>
+                                <td><p-skeleton width="5rem" styleClass="ml-auto" /></td>
+                                <td></td>
                             </tr>
                         </ng-template>
 
                         <ng-template #emptymessage>
-                            <tr>
-                                <td colspan="8" style="padding: 2rem">
-                                    <div class="text-center py-8">
-                                        <i class="pi pi-inbox text-500 text-5xl mb-3"></i>
-                                        <p class="text-900 font-semibold text-xl mb-2">No hay gastos programados</p>
-                                        <p class="text-600 mb-4">Comienza agregando tu primer gasto programado</p>
-                                        <p-button label="Crear Gasto Programado" icon="pi pi-plus" (onClick)="openNew()" />
-                                    </div>
-                                </td>
-                            </tr>
+                            <tr><td colspan="6"><ng-container *ngTemplateOutlet="vacio" /></td></tr>
                         </ng-template>
                     </p-table>
                     } @else {
@@ -175,38 +160,24 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                         currentPageReportTemplate="{first}-{last} de {totalRecords}"
                     >
                         <ng-template #header>
-                            <div class="flex flex-col gap-3 py-2">
-                                <h5 class="m-0 font-semibold text-lg">Gastos Programados</h5>
-                                <p-iconfield>
-                                    <p-inputicon styleClass="pi pi-search" />
-                                    <input pInputText type="text" [(ngModel)]="searchTerm" (input)="onSearchChange($event)" placeholder="Buscar..." class="w-full" />
-                                </p-iconfield>
-                            </div>
+                            <p-iconfield>
+                                <p-inputicon styleClass="pi pi-search" />
+                                <input pInputText type="text" [(ngModel)]="searchTerm" (input)="onSearchChange($event)" placeholder="Buscar gastos programados..." class="w-full" />
+                            </p-iconfield>
                         </ng-template>
 
                         <ng-template #list let-gastos>
-                            <div class="flex flex-col gap-4 pt-4">
+                            <div class="kash-list">
                                 @for (gasto of gastos; track gasto.id) {
-                                    <div class="surface-card rounded-xl border border-surface-200 dark:border-surface-700 border-l-4 border-l-red-500 shadow-sm p-4">
-                                        <div class="flex justify-between items-center gap-3 pb-3 border-b border-surface-200 dark:border-surface-700">
-                                            <span class="font-bold text-red-500 text-lg whitespace-nowrap">{{ gasto.importe | hideAmount:'currency' }}</span>
-                                            <p-tag [value]="gasto.activo ? 'Activo' : 'Inactivo'" [severity]="gasto.activo ? 'success' : 'danger'" />
+                                    <div class="kash-list-item" [class.opacity-60]="!gasto.activo" role="button" tabindex="0" (click)="editGasto(gasto)" (keydown.enter)="editGasto(gasto)">
+                                        <div class="kash-list-icon kash-list-icon-gasto"><i class="pi pi-sync"></i></div>
+                                        <div class="flex-1 min-w-0">
+                                            <div class="font-semibold text-900 truncate">{{ gasto.conceptoNombre || 'Sin concepto' }}</div>
+                                            <div class="text-xs text-500 truncate">{{ gasto.frecuencia | titlecase }} · próxima {{ gasto.fechaEjecucion | date: 'd MMM' }}@if (!gasto.activo) { · pausado }</div>
                                         </div>
-
-                                        <div class="grid grid-cols-2 gap-x-4 gap-y-3 py-3">
-                                            <div class="flex flex-col gap-1 min-w-0">
-                                                <span class="text-xs text-400 uppercase tracking-wide"><i class="pi pi-sync mr-1"></i>Frecuencia</span>
-                                                <div><p-tag [value]="gasto.frecuencia" [severity]="getFrecuenciaSeverity(gasto.frecuencia)" /></div>
-                                            </div>
-                                            <div class="flex flex-col gap-1 min-w-0">
-                                                <span class="text-xs text-400 uppercase tracking-wide"><i class="pi pi-calendar-clock mr-1"></i>Próxima Ejecución</span>
-                                                <span class="text-sm text-700 truncate">{{ gasto.fechaEjecucion | date: 'dd/MM/yyyy HH:mm' }}</span>
-                                            </div>
-                                        </div>
-
-                                        <div class="flex justify-end gap-2 pt-3 border-t border-surface-200 dark:border-surface-700">
-                                            <p-button icon="pi pi-pencil" label="Editar" severity="secondary" [outlined]="true" size="small" (click)="editGasto(gasto)" />
-                                            <p-button icon="pi pi-trash" label="Eliminar" severity="danger" [outlined]="true" size="small" (click)="deleteGasto(gasto)" />
+                                        <div class="flex items-center gap-1">
+                                            <span class="font-semibold text-red-500 whitespace-nowrap">- {{ gasto.importe | hideAmount:'currency' }}</span>
+                                            <p-button icon="pi pi-trash" severity="danger" [text]="true" [rounded]="true" size="small" ariaLabel="Eliminar" (click)="$event.stopPropagation(); deleteGasto(gasto)" />
                                         </div>
                                     </div>
                                 }
@@ -214,14 +185,22 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                         </ng-template>
 
                         <ng-template #empty>
-                            <div class="text-center py-8">
-                                <i class="pi pi-inbox text-500 text-5xl mb-3"></i>
-                                <p class="text-900 font-semibold text-xl mb-2">No hay gastos programados</p>
-                                <p class="text-600 mb-4">Comienza agregando tu primer gasto programado</p>
-                                <p-button label="Crear Gasto Programado" icon="pi pi-plus" (onClick)="openNew()" />
-                            </div>
+                            <ng-container *ngTemplateOutlet="vacio" />
                         </ng-template>
                     </p-dataView>
+                    }
+
+                    <ng-template #vacio>
+                        <div class="kash-empty">
+                            <div class="kash-empty-icon"><i class="pi pi-sync"></i></div>
+                            <p class="text-900 font-semibold text-lg m-0">No hay gastos programados</p>
+                            <p class="text-500 m-0">Programa los gastos que se repiten (alquiler, suscripciones…) y se registrarán solos.</p>
+                            <p-button label="Nuevo gasto programado" icon="pi pi-plus" class="mt-2" (onClick)="openNew()" />
+                        </div>
+                    </ng-template>
+
+                    @if (layout.isMobileView()) {
+                        <p-button class="kash-fab" icon="pi pi-plus" [rounded]="true" ariaLabel="Nuevo gasto programado" (onClick)="openNew()" />
                     }
                 </div>
             </div>
@@ -252,10 +231,11 @@ export class GastosProgramadosListPage extends BasePageComponent {
             {
                 title: 'Columnas',
                 rows: [
+                    { term: 'Concepto', def: 'Concepto del movimiento programado; debajo, el tercero y la cuenta.' },
                     { term: 'Importe', def: 'Valor del gasto programado.' },
                     { term: 'Frecuencia', def: 'Periodicidad con la que se ejecuta.' },
                     { term: 'Próxima Ejecución', def: 'Fecha y hora estimada de la siguiente ejecución.' },
-                    { term: 'Estado', def: 'Indica si la programación está activa o inactiva.' },
+                    { term: 'Estado', def: 'Activo (punto verde) o Pausado (gris). Las programaciones pausadas se muestran atenuadas y no se ejecutan.' },
                     { term: 'Acciones', def: 'Permite editar o eliminar la programación.' }
                 ]
             }
@@ -274,6 +254,8 @@ export class GastosProgramadosListPage extends BasePageComponent {
 
     // Propiedades del modal
     gastoDialog: boolean = false;
+    /** Se incrementa al guardar para recalcular las sugerencias de gastos recurrentes. */
+    refrescoSugerencias = signal(0);
     currentGasto: Partial<GastoProgramado> | null = null;
 
     constructor() {
@@ -321,6 +303,12 @@ export class GastosProgramadosListPage extends BasePageComponent {
         this.showInfo('Datos actualizados', 'Actualización');
     }
 
+    /** Abre el alta con los datos de una sugerencia de gasto recurrente. */
+    programarSugerencia(prefill: Partial<GastoProgramado>) {
+        this.currentGasto = prefill;
+        this.gastoDialog = true;
+    }
+
     openNew() {
         this.currentGasto = null;
         this.gastoDialog = true;
@@ -345,6 +333,7 @@ export class GastosProgramadosListPage extends BasePageComponent {
             } else {
                 await this.gastosStore.createGasto(gasto);
                 this.showSuccess('Gasto programado creado correctamente');
+                this.refrescoSugerencias.update((v) => v + 1);
             }
             this.hideDialog();
         } catch {

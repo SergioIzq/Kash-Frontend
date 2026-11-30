@@ -5,12 +5,13 @@ import { filter, Subscription } from 'rxjs';
 import { AppTopbar } from './app.topbar';
 import { AppSidebar } from './app.sidebar';
 import { AppFooter } from './app.footer';
+import { DeshacerToastComponent } from '@/shared/components/deshacer-toast.component';
 import { LayoutService } from '../service/layout.service';
 
 @Component({
     selector: 'app-layout',
     standalone: true,
-    imports: [CommonModule, AppTopbar, AppSidebar, RouterModule, AppFooter],
+    imports: [CommonModule, AppTopbar, AppSidebar, RouterModule, AppFooter, DeshacerToastComponent],
     template: `<div class="layout-wrapper" [ngClass]="containerClass">
         <app-topbar></app-topbar>
         <app-sidebar></app-sidebar>
@@ -19,6 +20,7 @@ import { LayoutService } from '../service/layout.service';
                 <router-outlet></router-outlet>
             </div>
             <app-footer></app-footer>
+            <app-deshacer-toast />
         </div>
         <div class="layout-mask animate-fadein"></div>
     </div> `

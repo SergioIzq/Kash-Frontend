@@ -10,8 +10,12 @@
     --transition-duration: var(--p-transition-duration);
     --maskbg: var(--p-mask-background);
     --content-border-radius: var(--p-content-border-radius);
-    --layout-section-transition-duration: 0.2s;
+    --layout-section-transition-duration: var(--kash-motion-panel);
     --element-transition-duration: var(--p-transition-duration);
+    --kash-motion-fast: 120ms;
+    --kash-motion-standard: 150ms;
+    --kash-motion-panel: 180ms;
+    --kash-motion-easing: cubic-bezier(0.22, 1, 0.36, 1);
     --focus-ring-width: var(--p-focus-ring-width);
     --focus-ring-style: var(--p-focus-ring-style);
     --focus-ring-color: var(--p-focus-ring-color);

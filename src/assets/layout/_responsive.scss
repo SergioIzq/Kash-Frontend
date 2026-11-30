@@ -24,8 +24,8 @@
                 border-bottom-left-radius: 0;
                 border-right: 1px solid var(--surface-border);
                 transition:
-                    transform 0.4s cubic-bezier(0.05, 0.74, 0.2, 0.99),
-                    left 0.4s cubic-bezier(0.05, 0.74, 0.2, 0.99);
+                    transform var(--kash-motion-panel) var(--kash-motion-easing),
+                    left var(--kash-motion-panel) var(--kash-motion-easing);
                 box-shadow:
                     0px 3px 5px rgba(0, 0, 0, 0.02),
                     0px 0px 2px rgba(0, 0, 0, 0.05),
@@ -82,8 +82,8 @@
             border-top-left-radius: 0;
             border-bottom-left-radius: 0;
             transition:
-                transform 0.4s cubic-bezier(0.05, 0.74, 0.2, 0.99),
-                left 0.4s cubic-bezier(0.05, 0.74, 0.2, 0.99);
+                transform var(--kash-motion-panel) var(--kash-motion-easing),
+                left var(--kash-motion-panel) var(--kash-motion-easing);
         }
 
         .layout-mask {
@@ -104,6 +104,31 @@
 
             .layout-mask {
                 display: block;
+            }
+        }
+    }
+}
+
+// Móvil: los márgenes de escritorio (contenedor + .card + tarjeta interior) se comían casi
+// 150 px de una pantalla de 375 y las tarjetas de movimientos quedaban de ~220 px.
+@media (max-width: 575px) {
+    .layout-wrapper .layout-main-container {
+        padding-left: 0.75rem;
+        padding-right: 0.75rem;
+    }
+
+    .layout-main {
+        .card {
+            padding: 1rem;
+        }
+
+        // Patrón de los listados (propios y de ngx-crud-ui): .card.surface-ground > .surface-card.p-6
+        .card.surface-ground {
+            padding: 0;
+            background: transparent;
+
+            > .surface-card {
+                padding: 1rem !important;
             }
         }
     }

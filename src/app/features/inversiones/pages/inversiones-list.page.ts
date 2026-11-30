@@ -1,4 +1,4 @@
-import { Component, inject, ChangeDetectionStrategy, signal, computed, OnInit, OnDestroy } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy, signal, computed, effect, untracked, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { ButtonModule } from 'primeng/button';
 import { TableModule } from 'primeng/table';
@@ -20,6 +20,8 @@ import { ImportExtractoModalComponent } from '../components/import-extracto-moda
 import { BasePageComponent, BasePageTemplateComponent } from '@sergioizq/ngx-crud-ui';
 import { LayoutService } from '@/layout/service/layout.service';
 import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
+import { FlashCambioDirective } from '@/shared/directives/flash-cambio.directive';
+import { PortfolioLiveChartComponent } from '../components/portfolio-live-chart.component';
 
 @Component({
     selector: 'app-inversiones-list-page',
@@ -40,7 +42,9 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
         InversionFormModalComponent,
         ImportExtractoModalComponent,
         BasePageTemplateComponent,
-        HideAmountPipe
+        HideAmountPipe,
+        FlashCambioDirective,
+        PortfolioLiveChartComponent
     ],
     providers: [DecimalPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -48,9 +52,7 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
         .kpi-card {
             border-radius: 12px;
             padding: 1.5rem;
-            transition: box-shadow 0.2s;
         }
-        .kpi-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,.12); }
         .gain { color: #22c55e; }
         .loss { color: #ef4444; }
         .neutral { color: var(--text-color-secondary); }
@@ -71,15 +73,9 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
         .live-dot.connected {
             background: #22c55e;
             box-shadow: 0 0 0 0 rgba(34,197,94,.6);
-            animation: pulse-green 2s infinite;
         }
         .live-dot.disconnected {
             background: #94a3b8;
-        }
-        @keyframes pulse-green {
-            0%   { box-shadow: 0 0 0 0 rgba(34,197,94,.6); }
-            70%  { box-shadow: 0 0 0 6px rgba(34,197,94,0); }
-            100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); }
         }
         .help-section-title {
             font-size: .7rem;
@@ -257,23 +253,64 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                     </div>
                 </div>
 
-                <!-- ── KPI Cards ──────────────────────────────────────── -->
-                <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-
-                    <div class="card kpi-card flex flex-col h-full">
-                        <div class="flex align-items-center justify-between mb-3">
-                            <span class="text-500 font-medium text-sm">Valor del portfolio</span>
-                            <div class="surface-100 border-round p-2">
-                                <i class="pi pi-wallet text-primary"></i>
+                <!-- ── Valor del portfolio en vivo (estilo bróker) ───────── -->
+                @if (store.hasData()) {
+                    <div class="card kash-portfolio-hero mb-4">
+                        <div class="flex items-center gap-2 text-500 text-sm font-medium mb-1">
+                            Valor del portfolio
+                            @if (store.wsConnected()) {
+                                <span class="kash-live-badge"><span class="kash-live-pulse"></span>En vivo</span>
+                            }
+                        </div>
+                        <div class="kash-hero-value" [kashFlash]="resumen().valorTotal">
+                            {{ valorAnimado() | hideAmount:'currency':'' }} <span class="kash-hero-currency">{{ monedaDisplay() }}</span>
+                        </div>
+                        @if (cambioPeriodo(); as c) {
+                            <div class="kash-hero-change" [class.gain]="c.abs >= 0" [class.loss]="c.abs < 0">
+                                <i class="pi text-xs" [class.pi-arrow-up-right]="c.abs >= 0" [class.pi-arrow-down-right]="c.abs < 0"></i>
+                                {{ c.abs >= 0 ? '+' : '' }}{{ c.abs | hideAmount:'currency':'' }} {{ monedaDisplay() }}
+                                ({{ c.pct >= 0 ? '+' : '' }}{{ c.pct | hideAmount:'percent' }})
+                                <span class="text-500 font-normal">· {{ c.label }}</span>
                             </div>
+                        } @else {
+                            <p-skeleton width="12rem" height="1.25rem" />
+                        }
+
+                        <div class="mt-4">
+                            @if (store.chartData()?.labels?.length) {
+                                <div class="transition-opacity" [class.opacity-50]="store.chartLoading()">
+                                    <app-portfolio-live-chart
+                                        [labels]="store.chartData()!.labels"
+                                        [values]="store.chartData()!.values"
+                                        [valorVivo]="resumen().valorTotal"
+                                        [extenderEnVivo]="store.selectedPeriodo() === '1D'"
+                                        [positivo]="(cambioPeriodo()?.abs ?? 0) >= 0"
+                                        [altura]="layout.isMobileView() ? 160 : 220"
+                                    />
+                                </div>
+                            } @else if (store.chartLoading()) {
+                                <p-skeleton [height]="layout.isMobileView() ? '160px' : '220px'" borderRadius="12px" />
+                            } @else {
+                                <div class="flex items-center justify-center" style="height: 160px">
+                                    <div class="text-center text-500">
+                                        <i class="pi pi-chart-line text-3xl mb-2 block"></i>
+                                        <p class="text-sm m-0">Sin datos para este período</p>
+                                        <p-button label="Reintentar" size="small" severity="secondary" [outlined]="true" styleClass="mt-2" (onClick)="selectPeriodo(store.selectedPeriodo())" />
+                                    </div>
+                                </div>
+                            }
                         </div>
-                        <div class="kpi-value">
-                            {{ resumen().valorTotal | hideAmount:'currency':'' }} {{ monedaDisplay() }}
-                        </div>
-                        <div class="text-500 text-sm mt-auto pt-1">
-                            {{ resumen().cantidadPosiciones }} posicion{{ resumen().cantidadPosiciones === 1 ? '' : 'es' }}
+
+                        <div class="period-selector kash-period-selector">
+                            @for (p of periodos; track p.key) {
+                                <button type="button" class="period-btn" [class.active]="store.selectedPeriodo() === p.key" [attr.aria-pressed]="store.selectedPeriodo() === p.key" (click)="selectPeriodo(p.key)">{{ p.label }}</button>
+                            }
                         </div>
                     </div>
+                }
+
+                <!-- ── KPI Cards ──────────────────────────────────────── -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
 
                     <!-- Capital invertido -->
                     <div class="card kpi-card flex flex-col h-full">
@@ -333,64 +370,6 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                         </div>
                     </div>
                 </div>
-
-                <!-- ── Portfolio chart (Trade Republic style) ─────────── -->
-                @if (store.hasData()) {
-                    <div class="card mb-4">
-
-                        <!-- Top: P&L del período seleccionado -->
-                        <div class="chart-period-header">
-                            <div>
-                                @if (store.chartData(); as cd) {
-                                    <div class="text-2xl font-bold mb-1"
-                                         [class.gain]="cd.rendimiento.gananciaAbsoluta >= 0"
-                                         [class.loss]="cd.rendimiento.gananciaAbsoluta < 0">
-                                        {{ cd.rendimiento.gananciaAbsoluta >= 0 ? '+' : '' }}{{ cd.rendimiento.gananciaAbsoluta | hideAmount:'currency':'' }} {{ monedaDisplay() }}
-                                    </div>
-                                    <div class="text-sm"
-                                         [class.gain]="cd.rendimiento.gananciaPorcentaje >= 0"
-                                         [class.loss]="cd.rendimiento.gananciaPorcentaje < 0">
-                                        {{ cd.rendimiento.gananciaPorcentaje >= 0 ? '+' : '' }}{{ cd.rendimiento.gananciaPorcentaje | hideAmount:'percent' }}
-                                        <span class="text-400 ml-1">({{ cd.rendimiento.label }})</span>
-                                    </div>
-                                } @else {
-                                    <p-skeleton width="10rem" height="2rem" styleClass="mb-1" />
-                                    <p-skeleton width="6rem" height="1rem" />
-                                }
-                            </div>
-                            <!-- Selector de período -->
-                            <div class="period-selector">
-                                @for (p of periodos; track p.key) {
-                                    <button
-                                        class="period-btn"
-                                        [class.active]="store.selectedPeriodo() === p.key"
-                                        (click)="selectPeriodo(p.key)"
-                                    >{{ p.label }}</button>
-                                }
-                            </div>
-                        </div>
-
-                        <!-- Gráfica de línea -->
-                        @if (store.chartLoading()) {
-                            <p-skeleton height="140px" borderRadius="8px" />
-                        } @else if (portfolioLineChart(); as lineData) {
-                            <p-chart
-                                type="line"
-                                [data]="lineData"
-                                [options]="portfolioLineOptions"
-                                height="140"
-                            />
-                        } @else {
-                            <div class="flex align-items-center justify-center" style="height:140px">
-                                <div class="text-center text-500">
-                                    <i class="pi pi-chart-line text-3xl mb-2 block"></i>
-                                    <p class="text-sm m-0">Sin datos para este período</p>
-                                    <p-button label="Reintentar" size="small" severity="secondary" [outlined]="true" styleClass="mt-2" (onClick)="selectPeriodo(store.selectedPeriodo())" />
-                                </div>
-                            </div>
-                        }
-                    </div>
-                }
 
                 <!-- ── Charts Row ──────────────────────────────────────── -->
                 @if (store.hasData()) {
@@ -528,7 +507,7 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                                     @if (pos.cargandoPrecio) {
                                         <p-skeleton width="5rem" height="1.2rem" />
                                     } @else if (pos.precioActual !== null) {
-                                        <span [class.gain]="pos.precioActual >= pos.precioCompra"
+                                        <span [kashFlash]="pos.precioActual" [class.gain]="pos.precioActual >= pos.precioCompra"
                                               [class.loss]="pos.precioActual < pos.precioCompra">
                                             {{ pos.precioActual | hideAmount:'currency':'':'1.2-4' }}
                                         </span>
@@ -541,7 +520,7 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                                 <!-- Valor actual -->
                                 <td>
                                     @if (pos.valorActual !== null) {
-                                        <span class="font-semibold">{{ pos.valorActual | hideAmount:'currency':'' }}</span>
+                                        <span class="font-semibold" [kashFlash]="pos.valorActual">{{ pos.valorActual | hideAmount:'currency':'' }}</span>
                                         <span class="text-400 text-xs ml-1">{{ pos.moneda }}</span>
                                     } @else {
                                         <span class="text-400">—</span>
@@ -681,7 +660,7 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                                                     @if (pos.cargandoPrecio) {
                                                         <p-skeleton width="4rem" height="1rem" />
                                                     } @else if (pos.precioActual !== null) {
-                                                        <span [class.gain]="pos.precioActual >= pos.precioCompra" [class.loss]="pos.precioActual < pos.precioCompra">
+                                                        <span [kashFlash]="pos.precioActual" [class.gain]="pos.precioActual >= pos.precioCompra" [class.loss]="pos.precioActual < pos.precioCompra">
                                                             {{ pos.precioActual | hideAmount:'currency':'':'1.2-4' }}
                                                         </span>
                                                         <span class="text-400 text-xs ml-1">{{ pos.moneda }}</span>
@@ -1055,62 +1034,45 @@ export class InversionesListPage extends BasePageComponent implements OnInit, On
         return Object.entries(counts).sort(([, a], [, b]) => b - a)[0]?.[0] ?? '';
     });
 
-    // ── Chart computed ───────────────────────────────────────────────────
-    portfolioLineChart = computed(() => {
+    /** Cambio del período elegido usando el valor EN VIVO (no el último cierre del histórico). */
+    cambioPeriodo = computed(() => {
         const cd = this.store.chartData();
         if (!cd?.labels.length) return null;
-        const isGain = (cd.rendimiento.gananciaAbsoluta ?? 0) >= 0;
-        const color  = isGain ? '#22c55e' : '#ef4444';
-        return {
-            labels: cd.labels,
-            datasets: [{
-                data: cd.values,
-                borderColor: color,
-                borderWidth: 2,
-                pointRadius: 0,
-                pointHoverRadius: 4,
-                tension: 0.3,
-                fill: true,
-                backgroundColor: (ctx: any) => {
-                    const canvas = ctx.chart?.canvas;
-                    if (!canvas) return color + '20';
-                    const gradient = ctx.chart.ctx.createLinearGradient(0, 0, 0, canvas.height);
-                    gradient.addColorStop(0, color + '40');
-                    gradient.addColorStop(1, color + '00');
-                    return gradient;
-                }
-            }]
-        };
+        const inicio = cd.rendimiento.valorInicio;
+        const abs = this.resumen().valorTotal - inicio;
+        return { abs, pct: inicio > 0 ? (abs / inicio) * 100 : 0, label: cd.rendimiento.label };
     });
 
-    readonly portfolioLineOptions = {
-        responsive: true,
-        maintainAspectRatio: false,
-        interaction: { mode: 'index' as const, intersect: false },
-        plugins: {
-            legend: { display: false },
-            tooltip: {
-                callbacks: {
-                    label: (ctx: any) => ` ${ctx.parsed.y.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                }
-            }
-        },
-        scales: {
-            x: {
-                grid: { display: false },
-                ticks: { maxTicksLimit: 8, maxRotation: 0, font: { size: 11 } }
-            },
-            y: {
-                position: 'right' as const,
-                grid: { color: 'rgba(0,0,0,.04)' },
-                ticks: {
-                    font: { size: 11 },
-                    callback: (v: any) => v.toLocaleString('es-ES', { minimumFractionDigits: 0, maximumFractionDigits: 0 })
-                }
-            }
-        }
-    };
+    /** Valor mostrado en grande: se desliza hasta el nuevo valor en lugar de saltar. */
+    valorAnimado = signal(0);
+    private animacionValor = 0;
+    private readonly animarValor = effect(() => {
+        const destino = this.resumen().valorTotal;
+        const origen = untracked(this.valorAnimado);
+        cancelAnimationFrame(this.animacionValor);
+        const reducido = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (!origen || reducido) { this.valorAnimado.set(destino); return; }
+        const t0 = performance.now();
+        const paso = (t: number) => {
+            const k = Math.min(1, (t - t0) / 500);
+            this.valorAnimado.set(origen + (destino - origen) * (1 - Math.pow(1 - k, 3)));
+            if (k < 1) this.animacionValor = requestAnimationFrame(paso);
+        };
+        this.animacionValor = requestAnimationFrame(paso);
+    });
 
+    /**
+     * La gráfica necesita los precios actuales: se pide en cuanto llega el primero (REST o WebSocket),
+     * no tras un tiempo fijo, que dejaba la gráfica vacía si Yahoo tardaba más de 2 s.
+     */
+    private graficaPedida = false;
+    private readonly cargarGraficaConPrecios = effect(() => {
+        if (this.graficaPedida || !Object.keys(this.store.cotizaciones()).length) return;
+        this.graficaPedida = true;
+        untracked(() => this.store.selectPeriodoAndLoadChart(this.store.selectedPeriodo()));
+    });
+
+    // ── Chart computed ───────────────────────────────────────────────────
     // ── Chart computed (donut / bar) ────────────────────────────────────────
     donutChartData = computed(() => {
         const dist = this.store.distribucionPorTipo();
@@ -1200,8 +1162,6 @@ export class InversionesListPage extends BasePageComponent implements OnInit, On
                 clearInterval(unsub);
                 this.store.refreshPrices();
                 setTimeout(() => this.store.startRealtime(), 800);
-                // Cargar gráfica del período por defecto (1M) una vez haya precios
-                setTimeout(() => this.store.selectPeriodoAndLoadChart('1M'), 2000);
             }
         }, 300);
     }

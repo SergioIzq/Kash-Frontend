@@ -243,7 +243,7 @@ type ImportStep = 'select' | 'importing' | 'result';
                             </div>
                         }
 
-                        <input #fileInput type="file" [attr.accept]="fileAccept()" class="hidden" (change)="onFileChange($event)" />
+                        <input #fileInput type="file" [attr.accept]="fileAccept()" class="hidden" (change)="onFileChange($event)" (cancel)="$event.stopPropagation()" />
                     </div>
 
                     @if (fileError()) {

@@ -1,7 +1,8 @@
 import { HttpInterceptorFn } from '@angular/common/http';
-import { inject } from '@angular/core';
+import { Injector, inject } from '@angular/core';
 import { catchError, throwError } from 'rxjs';
 import { Router } from '@angular/router';
+import { AuthStore } from '../stores/auth.store';
 
 /**
  * Interceptor HTTP moderno funcional para autenticación con cookies
@@ -13,7 +14,10 @@ let isRedirecting = false;
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
     const router = inject(Router);
-    
+    // AuthStore se obtiene solo al recibir un 401: inyectarlo aquí crearía una dependencia circular
+    // (AuthStore → AuthService → HttpClient → este interceptor) durante el arranque.
+    const injector = inject(Injector);
+
     // Con cookies HttpOnly, no necesitamos agregar headers manualmente
     // El navegador envía la cookie automáticamente en cada request
     // Solo nos aseguramos de incluir credentials en todas las peticiones
@@ -32,7 +36,10 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
                 // Limpiar estado local directamente sin llamar al backend
                 // para evitar loop infinito de peticiones
                 localStorage.removeItem('user_data');
-                
+                // Marcar la sesión como cerrada también en memoria: el guard ya no consulta al servidor,
+                // así que sin esto /auth/login rebotaría de vuelta a la app.
+                injector.get(AuthStore).setUser(null);
+
                 // Redirigir al login
                 router.navigate(['/auth/login']).then(() => {
                     // Reset flag después de la redirección

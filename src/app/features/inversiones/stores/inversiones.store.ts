@@ -254,6 +254,7 @@ export const InversionesStore = signalStore(
                     }
 
                     if (!inversiones.length || !Object.keys(preciosActuales).length) {
+                        console.warn('[Portfolio] Gráfica no pedida: faltan inversiones de mercado o precios', { inversiones: inversiones.length, precios: Object.keys(preciosActuales) });
                         patchState(store, { chartLoading: false });
                         return [null];
                     }

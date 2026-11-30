@@ -1,7 +1,9 @@
 import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
 import { ApplicationConfig, isDevMode, LOCALE_ID } from '@angular/core';
-import { provideRouter, withEnabledBlockingInitialNavigation, withInMemoryScrolling, withPreloading, PreloadAllModules } from '@angular/router';
+import { provideRouter, withEnabledBlockingInitialNavigation, withInMemoryScrolling, withPreloading, PreloadAllModules, withViewTransitions } from '@angular/router';
 import Aura from '@primeuix/themes/aura';
+import { definePreset } from '@primeuix/themes';
+import { kashThemeOverrides } from './app/layout/kash-theme';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { providePrimeNG } from 'primeng/config';
 import { NGX_CRUD_UI_TEXT } from '@sergioizq/ngx-crud-ui';
@@ -15,13 +17,18 @@ import localeEs from '@angular/common/locales/es';
 
 registerLocaleData(localeEs);
 
+const KashPreset = definePreset(Aura, kashThemeOverrides);
+
+const overlayMotion = { safe: true, duration: { enter: 160, leave: 120 } };
+
 export const appConfig: ApplicationConfig = {
     providers: [
         provideRouter(
             appRoutes,
             withInMemoryScrolling({ anchorScrolling: 'enabled', scrollPositionRestoration: 'enabled' }),
             withEnabledBlockingInitialNavigation(),
-            withPreloading(PreloadAllModules)
+            withPreloading(PreloadAllModules),
+            withViewTransitions({ skipInitialTransition: true })
         ),
         provideHttpClient(
             withFetch(),
@@ -33,11 +40,16 @@ export const appConfig: ApplicationConfig = {
         ),
         providePrimeNG({ 
             theme: { 
-                preset: Aura, 
+                preset: KashPreset, 
                 options: { 
                     darkModeSelector: '.app-dark'
                 } 
-            } 
+            },
+            pt: {
+                dialog: { motion: overlayMotion },
+                confirmDialog: { root: { motion: overlayMotion } },
+                drawer: { motion: overlayMotion }
+            }
         }),
         MessageService,
         ConfirmationService,

@@ -53,6 +53,12 @@ interface ReviewRow {
     origen: string;
 }
 
+/** Tipo de extracto según la extensión (el backend lo vuelve a comprobar por el contenido). */
+function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
+    const nombre = f.name.toLowerCase();
+    return nombre.endsWith('.pdf') ? 'pdf' : /\.xlsx?$/.test(nombre) ? 'excel' : 'csv';
+}
+
 @Component({
     selector: 'app-importar-movimientos',
     standalone: true,
@@ -125,7 +131,7 @@ interface ReviewRow {
                 <span class="font-bold text-2xl">Importar movimientos del banco</span>
             </div>
             <p class="text-500 mt-0 mb-4">
-                Sube uno o varios extractos (CSV o PDF) del mismo banco. Kash los combinará en una
+                Sube uno o varios extractos (CSV, Excel o PDF) del mismo banco. Kash los combinará en una
                 previsualización para que <strong>revises y edites</strong> antes de crear nada.
             </p>
 
@@ -177,14 +183,14 @@ interface ReviewRow {
                             @if (selectedFiles().length === 0) {
                                 <i class="pi pi-cloud-upload text-4xl text-400 block mb-3"></i>
                                 <p class="font-semibold text-900 m-0">Arrastra tus extractos aquí</p>
-                                <p class="text-500 text-sm mt-1 mb-0">o haz clic para seleccionar · varios a la vez · CSV o PDF · máx. 10 MB c/u</p>
+                                <p class="text-500 text-sm mt-1 mb-0">o haz clic para seleccionar · varios a la vez · CSV, Excel o PDF · máx. 10 MB c/u</p>
                             } @else {
                                 <i class="pi pi-check-circle text-3xl text-green-500 block mb-2"></i>
                                 <p class="font-semibold m-0">{{ selectedFiles().length }} archivo(s) seleccionado(s)</p>
                                 <p class="text-500 text-sm m-0 mt-1">Haz clic o arrastra para añadir más</p>
                             }
                         </div>
-                        <input #fileInput type="file" multiple accept=".csv,.pdf,text/csv,application/pdf"
+                        <input #fileInput type="file" multiple accept=".csv,.pdf,.xls,.xlsx,text/csv,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" (cancel)="$event.stopPropagation()"
                             class="hidden" (change)="onFileChange($event)" />
 
                         @if (selectedFiles().length) {
@@ -212,10 +218,23 @@ interface ReviewRow {
                         }
                     </div>
 
-                    <!-- Mapeo CSV -->
-                    @if (hasCsv()) {
+                    <!-- Mapeo de columnas (CSV y Excel) -->
+                    @if (hasCsv() || hasExcel()) {
                         <div>
                             <span class="field-label">3. ¿Qué columna es cada dato?</span>
+
+                            @if (hasExcel()) {
+                                <div class="surface-50 border-round-lg p-3 border surface-border mb-3">
+                                    <p class="text-sm m-0 text-700">
+                                        <i class="pi pi-file-excel text-green-500 mr-2"></i>
+                                        El <strong>Excel de CaixaBank</strong> se reconoce solo: no hace falta tocar las columnas.
+                                        Para el Excel de otro banco, escribe el nombre de cada columna tal como aparece en su cabecera.
+                                    </p>
+                                    <p class="text-xs m-0 mt-2 text-500">
+                                        Si ya importaste ese mismo periodo de CaixaBank en CSV, revisa la previsualización: esos movimientos no se marcarán como duplicados.
+                                    </p>
+                                </div>
+                            }
 
                             @if (vistaPrevia(); as vp) {
                                 <div class="muestra-csv mb-3">
@@ -243,8 +262,15 @@ interface ReviewRow {
                                 <div>
                                     <label class="text-xs text-500">Columna de concepto</label>
                                     <p-select [options]="columnasCsv()" optionLabel="etiqueta" optionValue="valor" [editable]="true"
-                                        [ngModel]="form().conceptoColumn" (ngModelChange)="patch('conceptoColumn', $event ?? '')"
+                                        [ngModel]="conceptoBase()" (ngModelChange)="setConcepto($event ?? '', conceptoDetalle())"
                                         placeholder="Concepto" styleClass="w-full" appendTo="body" />
+                                </div>
+                                <div class="sm:col-start-2">
+                                    <label class="text-xs text-500">Columna de detalle (opcional)</label>
+                                    <p-select [options]="columnasCsv()" optionLabel="etiqueta" optionValue="valor" [editable]="true" [showClear]="true"
+                                        [ngModel]="conceptoDetalle()" (ngModelChange)="setConcepto(conceptoBase(), $event ?? '')"
+                                        placeholder="Más datos / Detalle" styleClass="w-full" appendTo="body" />
+                                    <small class="text-500">Si el comercio viene en otra columna, se une al concepto con « · ».</small>
                                 </div>
                             </div>
 
@@ -779,9 +805,19 @@ export class ImportarMovimientosPage {
     readonly regexEjemplo = '^(?<fecha>\\d{2}/\\d{2}/\\d{4})\\s+(?<concepto>.+?)\\s+(?<importe>-?[\\d.,]+)$';
 
     // ── Computed / getters ──────────────────────────────────
-    hasPdf = computed(() => this.selectedFiles().some((f) => f.name.toLowerCase().endsWith('.pdf')));
-    hasCsv = computed(() => this.selectedFiles().some((f) => !f.name.toLowerCase().endsWith('.pdf')));
-    primerCsv = computed(() => this.selectedFiles().find((f) => !f.name.toLowerCase().endsWith('.pdf')) ?? null);
+    hasPdf = computed(() => this.selectedFiles().some((f) => tipoArchivo(f) === 'pdf'));
+    hasExcel = computed(() => this.selectedFiles().some((f) => tipoArchivo(f) === 'excel'));
+    hasCsv = computed(() => this.selectedFiles().some((f) => tipoArchivo(f) === 'csv'));
+    /** La muestra de columnas se lee en el navegador y solo entiende CSV; el Excel lo interpreta el backend. */
+    primerCsv = computed(() => this.selectedFiles().find((f) => tipoArchivo(f) === 'csv') ?? null);
+
+    /** El backend acepta "Concepto+Detalle" para unir dos columnas en la descripción. */
+    conceptoBase = computed(() => (this.form().conceptoColumn ?? '').split('+')[0] ?? '');
+    conceptoDetalle = computed(() => (this.form().conceptoColumn ?? '').split('+')[1] ?? '');
+
+    setConcepto(base: string, detalle: string): void {
+        this.patch('conceptoColumn', detalle?.trim() ? `${base}+${detalle}` : base);
+    }
     columnasCsv = computed(() => this.vistaPrevia()?.columnas ?? []);
 
     totalCreados = computed(() => {
@@ -798,7 +834,7 @@ export class ImportarMovimientosPage {
         if (this.selectedFiles().length === 0 || !this.form().cuentaNombre.trim()) return false;
         if (this.hasCsv()) {
             const f = this.form();
-            if (!f.fechaColumn?.trim() || !f.conceptoColumn?.trim()) return false;
+            if (!f.fechaColumn?.trim() || !this.conceptoBase().trim()) return false;
             const importeOk = this.amountMode() === 'signed'
                 ? !!f.importeColumn?.trim()
                 : !!(f.cargoColumn?.trim() || f.abonoColumn?.trim());
@@ -1046,7 +1082,7 @@ export class ImportarMovimientosPage {
     }
 
     iconFor(f: File): string {
-        return f.name.toLowerCase().endsWith('.pdf') ? 'pi pi-file-pdf text-red-500' : 'pi pi-file-excel text-green-500';
+        return { pdf: 'pi pi-file-pdf text-red-500', excel: 'pi pi-file-excel text-green-600', csv: 'pi pi-file text-green-500' }[tipoArchivo(f)];
     }
 
     sizeOf(f: File): string {
@@ -1080,9 +1116,8 @@ export class ImportarMovimientosPage {
         let err: string | null = null;
 
         for (const f of Array.from(list)) {
-            const name = f.name.toLowerCase();
-            if (!name.endsWith('.csv') && !name.endsWith('.pdf')) {
-                err = 'Solo se aceptan archivos .csv o .pdf';
+            if (!/\.(csv|pdf|xlsx?)$/i.test(f.name)) {
+                err = 'Solo se aceptan archivos .csv, .xls, .xlsx o .pdf';
                 continue;
             }
             if (f.size > 10 * 1024 * 1024) {

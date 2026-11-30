@@ -69,4 +69,13 @@ export class TraspasoService {
             })
         );
     }
+
+    /** Recupera un movimiento borrado (papelera del backend, 30 días). 409 si ya no se puede. */
+    restaurar(id: string): Observable<string> {
+        return this.http.post<Result<string>>(`${this.apiUrl}/${id}/restaurar`, {}).pipe(
+            map((response) => {
+                return response.value as string;
+            })
+        );
+    }
 }

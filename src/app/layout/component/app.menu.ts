@@ -51,6 +51,11 @@ export class AppMenu {
                         routerLink: ['/traspasos']
                     },
                     {
+                        label: 'Gastos compartidos',
+                        icon: 'pi pi-fw pi-users',
+                        routerLink: ['/compartidos']
+                    },
+                    {
                         label: 'Importar extracto',
                         icon: 'pi pi-fw pi-upload',
                         routerLink: ['/movimientos']
@@ -96,7 +101,7 @@ export class AppMenu {
                         icon: 'pi pi-fw pi-money-bill',
                         routerLink: ['/formas-pago']
                     },
-                                        {
+                    {
                         label: 'Cuentas',
                         icon: 'pi pi-fw pi-credit-card',
                         routerLink: ['/cuentas']
@@ -140,6 +145,21 @@ export class AppMenu {
                 icon: 'pi pi-fw pi-file-pdf',
                 items: [
                     {
+                        label: 'Presupuestos del mes',
+                        icon: 'pi pi-fw pi-chart-bar',
+                        routerLink: ['/presupuestos']
+                    },
+                    {
+                        label: 'Objetivos de ahorro',
+                        icon: 'pi pi-fw pi-flag',
+                        routerLink: ['/objetivos']
+                    },
+                    {
+                        label: 'Etiquetas',
+                        icon: 'pi pi-fw pi-hashtag',
+                        routerLink: ['/etiquetas']
+                    },
+                    {
                         label: 'Presupuesto',
                         icon: 'pi pi-fw pi-file-pdf',
                         routerLink: ['/reportes']
@@ -153,27 +173,6 @@ export class AppMenu {
                         label: 'Centro de Ayuda', 
                         icon: 'pi pi-fw pi-question-circle', 
                         routerLink: ['/ayuda'] 
-                    }
-                ]
-            },
-            {
-                label: 'Legal',
-                icon: 'pi pi-fw pi-shield',
-                items: [
-                    {
-                        label: 'Aviso Legal',
-                        icon: 'pi pi-fw pi-file',
-                        routerLink: ['/legal/aviso-legal']
-                    },
-                    {
-                        label: 'Política de Privacidad',
-                        icon: 'pi pi-fw pi-lock',
-                        routerLink: ['/legal/privacidad']
-                    },
-                    {
-                        label: 'Política de Cookies',
-                        icon: 'pi pi-fw pi-cookie',
-                        routerLink: ['/legal/cookies']
                     }
                 ]
             }

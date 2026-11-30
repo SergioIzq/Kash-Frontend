@@ -178,3 +178,24 @@
         }
     }
 }
+
+// Móviles muy estrechos: seis iconos más el logo no caben; se prioriza poder usar las acciones.
+@media (max-width: 360px) {
+    .layout-topbar {
+        gap: 0.5rem;
+
+        .layout-topbar-logo {
+            display: none;
+        }
+
+        .layout-topbar-action {
+            width: 2.25rem;
+            height: 2.25rem;
+        }
+
+        .layout-topbar-actions,
+        .layout-config-menu {
+            gap: 0.25rem;
+        }
+    }
+}

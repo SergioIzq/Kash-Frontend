@@ -14,7 +14,7 @@ import { BaseCrudListPage, CrudListViewComponent, CrudListConfig } from '@sergio
             [config]="config"
             [items]="store.items()"
             [totalRecords]="store.totalRecords()"
-            [loading]="store.loading()"
+            [loading]="store.loading() && !store.hasData()"
             [pageSize]="pageSize()"
             [searchValue]="searchTerm()"
             (lazyLoad)="onLazyLoad($event)"
