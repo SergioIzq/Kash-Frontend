@@ -7,7 +7,7 @@ import { GastoProgramadoService } from '@/core/services/api/gasto-programado.ser
 import { IngresoProgramadoService } from '@/core/services/api/ingreso-programado.service';
 import { PresupuestoCategoria, PresupuestoService } from '@/core/services/api/presupuesto.service';
 import { detectarGastosRecurrentes, SugerenciaRecurrente } from '@/shared/utils/recurrentes.util';
-import { fechaIsoLocal, finDeMes, inicioDeMes, ocurrenciasEnRango } from '@/shared/utils/prevision.util';
+import { esCategoriaInversion, fechaIsoLocal, finDeMes, inicioDeMes, ocurrenciasEnRango } from '@/shared/utils/prevision.util';
 
 export type NivelPresupuesto = 'ok' | 'aviso' | 'superado' | 'sin-limite';
 
@@ -124,7 +124,7 @@ export class PlanificacionService {
         const hoy = new Date();
         const diaHoy = hoy.getDate();
         const desde = new Date(hoy.getFullYear(), hoy.getMonth() - MESES_COMPARACION, 1);
-        const gastos = await this.gastosEntre(desde, hoy);
+        const gastos = (await this.gastosEntre(desde, hoy)).filter((g) => !esCategoriaInversion(g.categoriaNombre));
 
         const mesDe = (fecha: string) => fecha.slice(0, 7);
         const mesActual = fechaIsoLocal(hoy).slice(0, 7);

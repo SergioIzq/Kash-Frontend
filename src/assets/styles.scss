@@ -638,3 +638,93 @@ html:root {
         padding: 0.5rem 0.75rem 0.5rem 1rem;
     }
 }
+
+/* Conexión bancaria */
+.kash-pasos {
+    margin: 0;
+    padding-left: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    font-size: 0.9rem;
+    line-height: 1.5;
+}
+
+.kash-codigo {
+    padding: 0.35rem 0.6rem;
+    border-radius: 0.4rem;
+    font-size: 0.8rem;
+    word-break: break-all;
+    background: var(--surface-hover);
+}
+
+.kash-bancos {
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--surface-border);
+    border-radius: var(--content-border-radius);
+}
+
+.kash-banco {
+    padding: 0.75rem 0;
+    border-top: 1px solid var(--surface-border);
+}
+
+.kash-banco-cuenta {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) auto minmax(10rem, 1fr) minmax(6rem, auto);
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.6rem 0 0.2rem;
+    font-variant-numeric: tabular-nums;
+
+    @media (max-width: 767px) {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+}
+
+.kash-estado {
+    padding: 0.05rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--p-green-600);
+    background: color-mix(in srgb, var(--p-green-500) 12%, transparent);
+
+    &[data-estado='caduca_pronto'] { color: var(--p-orange-600); background: color-mix(in srgb, var(--p-orange-500) 12%, transparent); }
+    &[data-estado='caducada'],
+    &[data-estado='error'] { color: var(--p-red-600); background: color-mix(in srgb, var(--p-red-500) 12%, transparent); }
+}
+
+.kash-descuadre {
+    padding: 0.15rem 0.55rem;
+    border: none;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--p-orange-600);
+    background: color-mix(in srgb, var(--p-orange-500) 12%, transparent);
+    cursor: pointer;
+}
+
+/* Bandeja "Nuevos del banco" */
+.kash-pendiente {
+    display: grid;
+    grid-template-columns: auto minmax(0, 2fr) minmax(9rem, 1fr) minmax(9rem, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.65rem 0.25rem;
+    border-bottom: 1px solid var(--surface-border);
+
+    &:last-child {
+        border-bottom: none;
+    }
+
+    @media (max-width: 767px) {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+
+        > p-autocomplete {
+            grid-column: 2 / -1;
+        }
+    }
+}

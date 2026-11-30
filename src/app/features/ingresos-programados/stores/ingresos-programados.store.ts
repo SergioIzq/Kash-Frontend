@@ -85,6 +85,7 @@ export const IngresosProgramadosStore = signalStore(
                 formaPagoId: ingreso.formaPagoId,
                 formaPagoNombre: ingreso.formaPagoNombre ?? '',
                 importe: ingreso.importe,
+                interesAnual: ingreso.interesAnual ?? null,
                 descripcion: ingreso.descripcion,
                 fechaEjecucion: ingreso.fechaEjecucion,
                 frecuencia: ingreso.frecuencia,

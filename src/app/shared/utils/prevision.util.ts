@@ -55,3 +55,11 @@ export function inicioDeMes(fecha = new Date()): Date {
 export function fechaIsoLocal(fecha: Date): string {
     return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`;
 }
+
+/**
+ * Las categorías "Inversión"/"Inversiones" (compra/venta de acciones) mueven dinero entre cuenta y cartera:
+ * no cuentan como gasto en las métricas. Mismo criterio que el dashboard del backend.
+ */
+export function esCategoriaInversion(nombre: string | null | undefined): boolean {
+    return (nombre ?? '').toLowerCase().startsWith('inversi');
+}

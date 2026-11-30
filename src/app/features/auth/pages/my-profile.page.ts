@@ -16,11 +16,12 @@ import { DialogModule } from 'primeng/dialog';
 import { AuthStore } from '@/core/stores/auth.store';
 import { BackupService } from '@/core/services/backup.service';
 import { BasePageComponent, BasePageTemplateComponent } from '@sergioizq/ngx-crud-ui';
+import { ConfiguracionBancaComponent } from '@/features/cuentas/components/configuracion-banca.component';
 
 @Component({
     selector: 'app-my-profile',
     standalone: true,
-    imports: [CommonModule, ReactiveFormsModule, CardModule, InputTextModule, ButtonModule, AvatarModule, FileUploadModule, DividerModule, InputIconModule, IconFieldModule, DialogModule, BasePageTemplateComponent],
+    imports: [CommonModule, ReactiveFormsModule, CardModule, InputTextModule, ButtonModule, AvatarModule, FileUploadModule, DividerModule, InputIconModule, IconFieldModule, DialogModule, BasePageTemplateComponent, ConfiguracionBancaComponent],
     styles: [
         `
             /* ESTILOS DEL AVATAR DE PERFIL (GRANDE) */
@@ -129,6 +130,8 @@ import { BasePageComponent, BasePageTemplateComponent } from '@sergioizq/ngx-cru
                     </form>
                 </div>
             </div>
+
+            <app-configuracion-banca />
 
             <div class="card surface-card shadow-2 border-round p-6 mt-2">
                 <h3 class="text-900 font-semibold text-xl mb-2 mt-0">Accesos API</h3>

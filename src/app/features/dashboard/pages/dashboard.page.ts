@@ -20,7 +20,7 @@ import { MultiSelectModule } from 'primeng/multiselect';
 import { Gasto } from '@/core/models';
 import { GastoService } from '@/core/services/api/gasto.service';
 import { MovimientoExtra, MovimientoExtraService } from '@/core/services/api/movimiento-extra.service';
-import { fechaIsoLocal } from '@/shared/utils/prevision.util';
+import { esCategoriaInversion, fechaIsoLocal } from '@/shared/utils/prevision.util';
 
 type Periodo = 'hoy' | 'semana' | 'mes' | 'custom';
 
@@ -342,6 +342,7 @@ export class DashboardPage extends BasePageComponent {
         const extras = this.extrasGasto();
         const grupos = new Map<string, { nombre: string; total: number; n: number }>();
         for (const g of this.gastosPeriodo() ?? []) {
+            if (esCategoriaInversion(g.categoriaNombre)) continue;
             if (sel.length) {
                 const tags = (extras.get(g.id)?.etiquetas ?? '').split(',');
                 if (!sel.some((t) => tags.includes(t))) continue;

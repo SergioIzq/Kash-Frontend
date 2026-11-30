@@ -52,6 +52,10 @@ export class CuentaService {
         return this.http.get<Result<Cuenta[]>>(`${this.apiUrl}/search`, { params });
     }
 
+    getById(id: string): Observable<Cuenta> {
+        return this.http.get<Result<Cuenta>>(`${this.apiUrl}/${id}`).pipe(map((response) => response.value));
+    }
+
     /**
      * Obtener los cuentas más usados recientemente
      */
