@@ -71,4 +71,27 @@ describe('BancaService sincronización', () => {
         expect(recibidos[1].nuevos).toBe(3);
         expect(completado).toBeTrue();
     }));
+
+    it('pausa el sondeo automático después de dos minutos si el backend sigue en curso', fakeAsync(() => {
+        let completado = false;
+        service.vigilarSincronizacion('conexion-1').subscribe({ complete: () => (completado = true) });
+
+        for (let consulta = 0; consulta < 47; consulta++) {
+            tick(2500);
+            http.expectOne(`${api}/sincronizacion`).flush({
+                value: estado({ estado: 'en_curso' }),
+                isSuccess: true,
+                isFailure: false,
+                error: null
+            });
+            flushMicrotasks();
+        }
+
+        tick(2499);
+        expect(completado).toBeFalse();
+        tick(1);
+        expect(completado).toBeTrue();
+        tick(5000);
+        http.expectNone(`${api}/sincronizacion`);
+    }));
 });

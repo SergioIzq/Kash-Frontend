@@ -48,9 +48,16 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                     </div>
                 } @else if (sincronizacion(); as sync) {
                     @if (sync.estado === 'pendiente' || sync.estado === 'en_curso') {
-                        <div class="flex items-center gap-2 text-primary text-sm mb-3">
-                            <i class="pi pi-spin pi-spinner"></i> Sincronizando por primera vez… Los saldos y movimientos aparecerán al terminar.
-                        </div>
+                        @if (sincronizacionPausada()) {
+                            <div class="text-500 text-sm mb-3">
+                                Pausamos las consultas automáticas para no saturar. El trabajo sigue en el servidor.
+                                <p-button label="Comprobar estado" icon="pi pi-refresh" [text]="true" size="small" (onClick)="consultarSincronizacion()" />
+                            </div>
+                        } @else {
+                            <div class="flex items-center gap-2 text-primary text-sm mb-3">
+                                <i class="pi pi-spin pi-spinner"></i> Sincronizando por primera vez… Los saldos y movimientos aparecerán al terminar.
+                            </div>
+                        }
                     } @else if (sync.estado === 'completada') {
                         <div class="text-green-600 text-sm mb-3" role="status">
                             Primera sincronización completada. {{ sync.nuevos }} movimiento(s) nuevo(s) para revisar.
@@ -94,6 +101,7 @@ export class BancoRetornoPage {
     guardando = signal(false);
     cargandoSincronizacion = signal(false);
     sincronizacion = signal<SincronizacionBancaria | null>(null);
+    sincronizacionPausada = signal(false);
     errorConsultaSincronizacion = signal<string | null>(null);
     vinculos: Record<string, string | null> = {};
     private consultaEnCurso = false;
@@ -156,15 +164,27 @@ export class BancoRetornoPage {
         this.sincronizacion.set(estado);
         this.cargandoSincronizacion.set(false);
         if (estado.estado === 'pendiente' || estado.estado === 'en_curso') {
+            this.sincronizacionPausada.set(false);
             this.banca.vigilarSincronizacion(conexion.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
                 next: (actualizado) => {
                     this.sincronizacion.set(actualizado);
+                    if (actualizado.estado === 'completada' || actualizado.estado === 'fallida') this.sincronizacionPausada.set(false);
                     if (actualizado.estado === 'completada') void this.refrescarConexion(conexion.id);
                 },
-                error: (error: unknown) => this.errorConsultaSincronizacion.set(this.mensajeError(error))
+                error: (error: unknown) => {
+                    this.sincronizacionPausada.set(true);
+                    this.errorConsultaSincronizacion.set(this.mensajeError(error));
+                },
+                complete: () => {
+                    const actual = this.sincronizacion();
+                    if (actual?.estado === 'pendiente' || actual?.estado === 'en_curso') this.sincronizacionPausada.set(true);
+                }
             });
         } else if (estado.estado === 'completada') {
+            this.sincronizacionPausada.set(false);
             void this.refrescarConexion(conexion.id);
+        } else {
+            this.sincronizacionPausada.set(false);
         }
     }
 
