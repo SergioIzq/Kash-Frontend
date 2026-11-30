@@ -82,8 +82,16 @@ interface GastoFormData extends Omit<Partial<Gasto>, 'fecha'> {
             <div class="kash-scan mb-3">
                 <!-- (cancel) se corta aquí: el evento nativo "cancel" del explorador de archivos sube por el DOM
                      y la página lo confundiría con el output (cancel) del formulario, cerrando el drawer. -->
-                <input #ticketCamara type="file" accept="image/*,application/pdf" capture="environment" class="hidden" (change)="escanearTicket($event)" (cancel)="$event.stopPropagation()" />
-                <p-button [label]="isEditMode() ? (ticketExistente() ? 'Cambiar ticket' : 'Adjuntar ticket') : 'Escanear ticket'" icon="pi pi-camera" severity="secondary" [outlined]="true" size="small" [loading]="leyendoTicket()" (onClick)="ticketCamara.click()" />
+                <!-- Dos inputs: el móvil solo abre la cámara si accept es exclusivamente de imágenes;
+                     si se mezcla con PDF, Android e iOS ignoran capture y muestran el selector de archivos. -->
+                <input #ticketCamara type="file" accept="image/*" capture="environment" class="hidden" (change)="escanearTicket($event)" (cancel)="$event.stopPropagation()" />
+                <input #ticketArchivo type="file" accept="image/*,application/pdf" class="hidden" (change)="escanearTicket($event)" (cancel)="$event.stopPropagation()" />
+                @if (esTactil) {
+                    <p-button [label]="isEditMode() ? (ticketExistente() ? 'Cambiar ticket' : 'Adjuntar ticket') : 'Escanear ticket'" icon="pi pi-camera" severity="secondary" [outlined]="true" size="small" [loading]="leyendoTicket()" (onClick)="ticketCamara.click()" />
+                    <p-button icon="pi pi-paperclip" severity="secondary" [text]="true" [rounded]="true" size="small" ariaLabel="Elegir foto o PDF de la galería" [disabled]="leyendoTicket()" (onClick)="ticketArchivo.click()" />
+                } @else {
+                    <p-button [label]="isEditMode() ? (ticketExistente() ? 'Cambiar ticket' : 'Adjuntar ticket') : 'Escanear ticket'" icon="pi pi-upload" severity="secondary" [outlined]="true" size="small" [loading]="leyendoTicket()" (onClick)="ticketArchivo.click()" />
+                }
                 <span class="text-sm flex-1" [class.text-500]="!avisoTicket()?.ok" [class.text-green-600]="avisoTicket()?.ok" aria-live="polite">
                     @if (leyendoTicket()) {
                         Leyendo el ticket…
@@ -540,6 +548,8 @@ export class GastoFormModalComponent {
     }
 
     // ── Escanear ticket ──────────────────────────────────────────────────────
+    /** Móvil o tableta: se ofrece la cámara directa y, aparte, la galería/PDF. En PC, solo el selector de archivos. */
+    readonly esTactil = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     leyendoTicket = signal(false);
     avisoTicket = signal<{ ok: boolean; texto: string } | null>(null);
     /** Campos rellenados desde el ticket (se marcan para que el usuario los revise). */

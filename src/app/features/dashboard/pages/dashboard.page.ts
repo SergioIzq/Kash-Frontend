@@ -13,6 +13,16 @@ import { ObjetivoAhorro, ObjetivoService } from '@/core/services/api/objetivo.se
 import { InversionesStore } from '@/features/inversiones/stores/inversiones.store';
 import { MarketDataService } from '@/features/inversiones/services/market-data.service';
 import { LayoutService } from '@/layout/service/layout.service';
+import { FormsModule } from '@angular/forms';
+import { SelectButtonModule } from 'primeng/selectbutton';
+import { DatePickerModule } from 'primeng/datepicker';
+import { MultiSelectModule } from 'primeng/multiselect';
+import { Gasto } from '@/core/models';
+import { GastoService } from '@/core/services/api/gasto.service';
+import { MovimientoExtra, MovimientoExtraService } from '@/core/services/api/movimiento-extra.service';
+import { fechaIsoLocal } from '@/shared/utils/prevision.util';
+
+type Periodo = 'hoy' | 'semana' | 'mes' | 'custom';
 
 const MAX_FILAS = 5;
 
@@ -24,7 +34,7 @@ const MAX_FILAS = 5;
 @Component({
     selector: 'app-dashboard-page',
     standalone: true,
-    imports: [CommonModule, RouterModule, ButtonModule, TooltipModule, ChartModule, BasePageTemplateComponent, HideAmountPipe],
+    imports: [CommonModule, FormsModule, RouterModule, ButtonModule, TooltipModule, ChartModule, SelectButtonModule, DatePickerModule, MultiSelectModule, BasePageTemplateComponent, HideAmountPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <ngxc-base-page-template [loading]="dashboardStore.loading() && !dashboardStore.hasData()" [skeletonType]="'card'">
@@ -225,22 +235,30 @@ const MAX_FILAS = 5;
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-4">
                     <div class="card kash-dash-panel lg:col-span-2">
                         <div class="kash-dash-panel-head">
-                            <span><i class="pi pi-list"></i> Últimos movimientos</span>
-                            <a routerLink="/gastos" class="text-primary text-sm">Ver gastos</a>
+                            <span><i class="pi pi-th-large"></i> Gasto por categoría</span>
+                            <span class="text-sm text-red-500 font-semibold">− {{ totalCategorias() | hideAmount: 'currency' }}</span>
                         </div>
-                        @for (m of r.ultimosMovimientos.slice(0, maxFilas); track m.id) {
-                            <div class="kash-dash-row">
-                                <span class="kash-list-icon" [class.kash-list-icon-ingreso]="m.tipo === 'Ingreso'" [class.kash-list-icon-gasto]="m.tipo !== 'Ingreso'">
-                                    <i class="pi" [class.pi-arrow-down-left]="m.tipo === 'Ingreso'" [class.pi-arrow-up-right]="m.tipo !== 'Ingreso'"></i>
-                                </span>
-                                <span class="flex-1 min-w-0">
-                                    <span class="block font-medium text-900 truncate">{{ m.concepto }}</span>
-                                    <span class="block text-xs text-500 truncate">{{ m.fecha | date: 'd MMM' }} · {{ m.categoria }} · {{ m.cuenta }}</span>
-                                </span>
-                                <span class="font-semibold whitespace-nowrap" [class.text-green-600]="m.tipo === 'Ingreso'" [class.text-red-500]="m.tipo !== 'Ingreso'">{{ m.tipo === 'Ingreso' ? '+' : '−' }} {{ m.importe | hideAmount: 'currency' }}</span>
-                            </div>
-                        } @empty {
-                            <span class="text-500 text-sm">No hay movimientos recientes</span>
+                        <div class="flex flex-wrap gap-2 mb-3">
+                            <p-selectbutton [options]="periodos" [ngModel]="periodo()" (ngModelChange)="periodo.set($event)" optionLabel="label" optionValue="value" [allowEmpty]="false" size="small" />
+                            @if (periodo() === 'custom') {
+                                <p-datepicker [ngModel]="rango()" (ngModelChange)="rango.set($event)" selectionMode="range" [readonlyInput]="true" dateFormat="dd/mm/yy" placeholder="Rango de fechas" size="small" appendTo="body" />
+                            }
+                            <p-multiselect [options]="etiquetasDisponibles()" [ngModel]="etiquetasSel()" (ngModelChange)="etiquetasSel.set($event ?? [])" placeholder="Etiquetas" display="chip" [showClear]="true" size="small" appendTo="body" />
+                        </div>
+                        @if (gastosPeriodo() === null) {
+                            <span class="text-500 text-sm">Cargando…</span>
+                        } @else {
+                            @for (c of porCategoria(); track c.nombre) {
+                                <div class="mb-3">
+                                    <div class="flex justify-between text-sm mb-1">
+                                        <span class="font-medium truncate">{{ c.nombre }} <span class="text-500 text-xs">· {{ c.n }} mov.</span></span>
+                                        <span class="font-semibold whitespace-nowrap">{{ c.total | hideAmount: 'currency' }}</span>
+                                    </div>
+                                    <div class="kash-bar"><div [style.width.%]="(c.total / porCategoria()[0].total) * 100" data-nivel="ok"></div></div>
+                                </div>
+                            } @empty {
+                                <span class="text-500 text-sm">No hay gastos en este periodo</span>
+                            }
                         }
                     </div>
 
@@ -268,6 +286,8 @@ export class DashboardPage extends BasePageComponent {
     private readonly objetivoService = inject(ObjetivoService);
     private readonly marketData = inject(MarketDataService);
     private readonly layout = inject(LayoutService);
+    private readonly gastoService = inject(GastoService);
+    private readonly extraService = inject(MovimientoExtraService);
 
     protected override loadingSignal = this.dashboardStore.loading;
     protected override skeletonType = 'card' as const;
@@ -284,9 +304,67 @@ export class DashboardPage extends BasePageComponent {
     /** Tipos de cambio a EUR por moneda (USD → 0,92…) para sumar inversiones a las cuentas. */
     private cambios = signal<Record<string, number>>({ EUR: 1 });
 
+    // ── Gasto por categoría ──
+    readonly periodos: { label: string; value: Periodo }[] = [
+        { label: 'Hoy', value: 'hoy' },
+        { label: 'Semana', value: 'semana' },
+        { label: 'Mes', value: 'mes' },
+        { label: 'Personalizado', value: 'custom' }
+    ];
+    periodo = signal<Periodo>('mes');
+    rango = signal<(Date | null)[] | null>(null);
+    etiquetasSel = signal<string[]>([]);
+    gastosPeriodo = signal<Gasto[] | null>(null);
+    private extrasGasto = signal<Map<string, MovimientoExtra>>(new Map());
+
+    /** [desde, hasta] del filtro, o null si el rango personalizado aún no tiene fecha. */
+    private fechas = computed<[Date, Date] | null>(() => {
+        const hoy = new Date();
+        switch (this.periodo()) {
+            case 'hoy':
+                return [hoy, hoy];
+            case 'semana': // semana empieza en lunes
+                return [new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - ((hoy.getDay() + 6) % 7)), hoy];
+            case 'mes':
+                return [new Date(hoy.getFullYear(), hoy.getMonth(), 1), hoy];
+            default: {
+                const [d, h] = this.rango() ?? [];
+                return d ? [d, h ?? d] : null;
+            }
+        }
+    });
+
+    etiquetasDisponibles = computed(() => [...new Set([...this.extrasGasto().values()].flatMap((e) => (e.etiquetas ?? '').split(',').filter(Boolean)))].sort());
+
+    /** Gastos del periodo agrupados por categoría; con etiquetas elegidas, solo los que tengan alguna. */
+    porCategoria = computed(() => {
+        const sel = this.etiquetasSel();
+        const extras = this.extrasGasto();
+        const grupos = new Map<string, { nombre: string; total: number; n: number }>();
+        for (const g of this.gastosPeriodo() ?? []) {
+            if (sel.length) {
+                const tags = (extras.get(g.id)?.etiquetas ?? '').split(',');
+                if (!sel.some((t) => tags.includes(t))) continue;
+            }
+            const nombre = g.categoriaNombre || 'Sin categoría';
+            const grupo = grupos.get(nombre) ?? { nombre, total: 0, n: 0 };
+            grupo.total += g.importe;
+            grupo.n++;
+            grupos.set(nombre, grupo);
+        }
+        return [...grupos.values()].sort((a, b) => b.total - a.total);
+    });
+    totalCategorias = computed(() => this.porCategoria().reduce((t, c) => t + c.total, 0));
+
     constructor() {
         super();
         this.cargarPlanificacion();
+
+        // Gastos del periodo elegido: se recargan al cambiar el filtro de fechas.
+        effect(() => {
+            const f = this.fechas();
+            if (f) untracked(() => this.cargarGastosPeriodo(f));
+        });
 
         // Inversiones: se reutiliza el store del portfolio (si ya se visitó, no repite peticiones).
         if (!this.inversiones.hasData()) this.inversiones.loadInversiones();
@@ -313,6 +391,16 @@ export class DashboardPage extends BasePageComponent {
         this.dashboardStore.refresh();
         this.planificacion.invalidar();
         this.cargarPlanificacion();
+        const f = this.fechas();
+        if (f) this.cargarGastosPeriodo(f);
+    }
+
+    private cargarGastosPeriodo([desde, hasta]: [Date, Date]): void {
+        this.gastosPeriodo.set(null);
+        firstValueFrom(this.gastoService.getGastosPorPeriodo(fechaIsoLocal(desde), fechaIsoLocal(hasta)))
+            .then((r) => this.gastosPeriodo.set(r.pagina?.items ?? []))
+            .catch(() => this.gastosPeriodo.set([]));
+        this.extraService.porMovimiento('gasto').then((m) => this.extrasGasto.set(m)).catch(() => undefined);
     }
 
     private cargarPlanificacion(): void {
