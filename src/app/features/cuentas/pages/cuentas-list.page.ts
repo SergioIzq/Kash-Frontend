@@ -1,6 +1,8 @@
 import { ConciliarCuentaComponent } from '../components/conciliar-cuenta.component';
+import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { Router } from '@angular/router';
 import { BancosConectadosComponent } from '../components/bancos-conectados.component';
+import { PrevisionSaldoComponent } from '../components/prevision-saldo.component';
 import { TooltipModule } from 'primeng/tooltip';
 import { Component, inject, ChangeDetectionStrategy, ViewChild, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -26,7 +28,7 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
 @Component({
     selector: 'app-cuentas-list-page',
     standalone: true,
-    imports: [CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, DataViewModule, CuentaFormModalComponent, ConciliarCuentaComponent, BancosConectadosComponent, TooltipModule, BasePageTemplateComponent, HelpGlossaryComponent, HideAmountPipe],
+    imports: [EmptyStateComponent, CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, DataViewModule, CuentaFormModalComponent, ConciliarCuentaComponent, BancosConectadosComponent, PrevisionSaldoComponent, TooltipModule, BasePageTemplateComponent, HelpGlossaryComponent, HideAmountPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     styles: [`
         /* Toolbar responsive en móvil */
@@ -49,21 +51,23 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
     `],
     template: `
         <ngxc-base-page-template [loading]="cuentaStore.loading() && !cuentaStore.hasData()" [skeletonType]="'table'">
-            <div class="card surface-ground px-4 py-5 md:px-6 lg:px-8">
-                <div class="surface-card shadow-2 border-round p-6">
+            <div class="card surface-ground px-3 py-4 md:px-6 md:py-5 lg:px-8">
+                <div class="surface-card shadow-2 border-round p-3 md:p-6">
 
-                    <p-toolbar styleClass="mb-6 gap-2 p-6">
+                    <p-toolbar styleClass="mb-6 gap-2 p-3 md:p-6">
                         <ng-template #start>
                             <p-button label="Nueva Cuenta" icon="pi pi-plus" severity="secondary" class="mr-2" (onClick)="openNew()" />
                         </ng-template>
 
                         <ng-template #end>
                             <ngxc-help-glossary [config]="glossary" class="mr-2" />
-                            <p-button icon="pi pi-refresh" severity="secondary" outlined (onClick)="refreshTable()" pTooltip="Actualizar" />
+                            <p-button ariaLabel="Actualizar" icon="pi pi-refresh" severity="secondary" outlined (onClick)="refreshTable()" pTooltip="Actualizar" />
                         </ng-template>
                     </p-toolbar>
 
                     <app-bancos-conectados #bancos (conciliar)="conciliarDesdeBanco($event)" />
+
+                    <app-prevision-saldo [refresco]="refrescoPrevision()" />
 
                     @if (!layout.isMobileView()) {
                     <p-table
@@ -119,10 +123,10 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
                                     <span [class]="'font-bold ' + (cuenta.saldo >= 0 ? 'text-green-600' : 'text-red-600')"> {{ cuenta.saldo | hideAmount:'currency' }} </span>
                                 </td>
                                 <td>
-                                    <p-button icon="pi pi-check-square" class="mr-2" severity="secondary" [rounded]="true" [outlined]="true" (click)="abrirConciliacion(cuenta)" pTooltip="Conciliar con el banco" />
-                                    <p-button icon="pi pi-percentage" class="mr-2" severity="secondary" [rounded]="true" [outlined]="true" (click)="remunerar(cuenta)" pTooltip="Cuenta remunerada: abonar intereses cada mes" />
-                                    <p-button icon="pi pi-pencil" class="mr-2" [rounded]="true" [outlined]="true" (click)="editCuenta(cuenta)" />
-                                    <p-button icon="pi pi-trash" severity="danger" [rounded]="true" [outlined]="true" (click)="deleteCuenta(cuenta)" />
+                                    <p-button ariaLabel="Conciliar con el banco" icon="pi pi-check-square" class="mr-2" severity="secondary" [rounded]="true" [outlined]="true" (click)="abrirConciliacion(cuenta)" pTooltip="Conciliar con el banco" />
+                                    <p-button ariaLabel="Cuenta remunerada: abonar intereses cada mes" icon="pi pi-percentage" class="mr-2" severity="secondary" [rounded]="true" [outlined]="true" (click)="remunerar(cuenta)" pTooltip="Cuenta remunerada: abonar intereses cada mes" />
+                                    <p-button ariaLabel="Editar cuenta" pTooltip="Editar" icon="pi pi-pencil" class="mr-2" [rounded]="true" [outlined]="true" (click)="editCuenta(cuenta)" />
+                                    <p-button ariaLabel="Eliminar cuenta" pTooltip="Eliminar" icon="pi pi-trash" severity="danger" [rounded]="true" [outlined]="true" (click)="deleteCuenta(cuenta)" />
                                 </td>
                             </tr>
                         </ng-template>
@@ -144,12 +148,9 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
                         <ng-template #emptymessage>
                             <tr>
                                 <td colspan="8" style="padding: 2rem">
-                                    <div class="text-center py-8">
-                                        <i class="pi pi-inbox text-500 text-5xl mb-3"></i>
-                                        <p class="text-900 font-semibold text-xl mb-2">No hay cuentas</p>
-                                        <p class="text-600 mb-4">Comienza agregando tu primera cuenta</p>
-                                        <p-button label="Crear Cuenta" icon="pi pi-plus" (onClick)="openNew()" />
-                                    </div>
+                                    <app-empty-state icon="pi pi-credit-card" titulo="No hay cuentas" descripcion="Crea tu primera cuenta (banco, efectivo, tarjeta…) para empezar a registrar movimientos.">
+                                        <p-button label="Nueva cuenta" icon="pi pi-plus" (onClick)="openNew()" />
+                                    </app-empty-state>
                                 </td>
                             </tr>
                         </ng-template>
@@ -188,11 +189,11 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
                                             <span [class]="'font-bold text-lg whitespace-nowrap ' + (cuenta.saldo >= 0 ? 'text-green-500' : 'text-red-500')">{{ cuenta.saldo | hideAmount:'currency' }}</span>
                                         </div>
 
-                                        <div class="flex justify-end gap-2 pt-3">
-                                            <p-button icon="pi pi-check-square" label="Conciliar" severity="secondary" [outlined]="true" size="small" (click)="abrirConciliacion(cuenta)" />
-                                            <p-button icon="pi pi-percentage" label="Remunerar" severity="secondary" [outlined]="true" size="small" (click)="remunerar(cuenta)" />
-                                            <p-button icon="pi pi-pencil" label="Editar" severity="secondary" [outlined]="true" size="small" (click)="editCuenta(cuenta)" />
-                                            <p-button icon="pi pi-trash" label="Eliminar" severity="danger" [outlined]="true" size="small" (click)="deleteCuenta(cuenta)" />
+                                        <div class="grid grid-cols-2 gap-2 pt-3">
+                                            <p-button icon="pi pi-check-square" label="Conciliar" severity="secondary" [outlined]="true" size="small" [fluid]="true" (click)="abrirConciliacion(cuenta)" />
+                                            <p-button icon="pi pi-percentage" label="Remunerar" severity="secondary" [outlined]="true" size="small" [fluid]="true" (click)="remunerar(cuenta)" />
+                                            <p-button icon="pi pi-pencil" label="Editar" severity="secondary" [outlined]="true" size="small" [fluid]="true" (click)="editCuenta(cuenta)" />
+                                            <p-button icon="pi pi-trash" label="Eliminar" severity="danger" [outlined]="true" size="small" [fluid]="true" (click)="deleteCuenta(cuenta)" />
                                         </div>
                                     </div>
                                 }
@@ -200,12 +201,9 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
                         </ng-template>
 
                         <ng-template #empty>
-                            <div class="text-center py-8">
-                                <i class="pi pi-inbox text-500 text-5xl mb-3"></i>
-                                <p class="text-900 font-semibold text-xl mb-2">No hay cuentas</p>
-                                <p class="text-600 mb-4">Comienza agregando tu primera cuenta</p>
-                                <p-button label="Crear Cuenta" icon="pi pi-plus" (onClick)="openNew()" />
-                            </div>
+                            <app-empty-state icon="pi pi-credit-card" titulo="No hay cuentas" descripcion="Crea tu primera cuenta (banco, efectivo, tarjeta…) para empezar a registrar movimientos.">
+                                <p-button label="Nueva cuenta" icon="pi pi-plus" (onClick)="openNew()" />
+                            </app-empty-state>
                         </ng-template>
                     </p-dataView>
                     }
@@ -221,6 +219,8 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
 export class CuentasListPage extends BasePageComponent {
     cuentaStore = inject(CuentaStore);
     protected readonly layout = inject(LayoutService);
+    /** Se incrementa al recargar las cuentas para recalcular la previsión de saldo. */
+    readonly refrescoPrevision = signal(0);
 
     protected override loadingSignal = this.cuentaStore.loading;
     protected override skeletonType = 'table' as const;
@@ -301,6 +301,7 @@ export class CuentasListPage extends BasePageComponent {
      * Recargar cuentas con los filtros actuales
      */
     reloadCuentas() {
+        this.refrescoPrevision.update((v) => v + 1);
         this.cuentaStore.loadPaginated({
             page: this.pageNumber,
             pageSize: this.pageSize,

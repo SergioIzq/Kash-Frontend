@@ -83,7 +83,7 @@ interface TraspasoProgramadoFormData extends Omit<Partial<TraspasoProgramado>, '
                             class="flex-1 w-full"
                             styleClass="w-full"
                         />
-                        <button pButton icon="pi pi-plus" [rounded]="true" [text]="true" severity="primary" (click)="openCreateCuenta()" pTooltip="Crear cuenta"></button>
+                        <button aria-label="Crear cuenta" pButton icon="pi pi-plus" [rounded]="true" [text]="true" severity="primary" (click)="openCreateCuenta()" pTooltip="Crear cuenta"></button>
                     </div>
                     @if (submitted() && !selectedCuentaOrigen) {
                         <small class="text-red-500 block mt-1">La cuenta origen es requerida.</small>

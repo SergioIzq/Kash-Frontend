@@ -1,4 +1,5 @@
 import { Component, inject, ChangeDetectionStrategy, signal, computed, effect, ViewChild, OnDestroy, HostListener } from '@angular/core';
+import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -44,7 +45,7 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
 @Component({
     selector: 'app-gastos-list-page',
     standalone: true,
-    imports: [
+    imports: [EmptyStateComponent,
         CommonModule,
         FormsModule,
         ButtonModule,
@@ -405,17 +406,12 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
                     </ng-template>
 
                     <ng-template #vacioGasto let-titulo>
-                        <div class="kash-empty">
-                            <div class="kash-empty-icon"><i class="pi pi-inbox"></i></div>
-                            <p class="text-900 font-semibold text-lg m-0">{{ titulo }}</p>
-                            <p class="text-500 m-0">Registra un gasto nuevo o prueba con otro periodo o filtros.</p>
-                            <div class="flex flex-wrap gap-2 justify-center mt-2">
-                                <p-button label="Nuevo gasto" icon="pi pi-plus" (onClick)="openNew()" />
-                                @if (vista() === 'periodo' && hayFiltros()) {
-                                    <p-button label="Limpiar filtros" icon="pi pi-filter-slash" [text]="true" (onClick)="limpiarFiltros()" />
-                                }
-                            </div>
-                        </div>
+                        <app-empty-state icon="pi pi-receipt" [titulo]="titulo" descripcion="Registra un gasto nuevo o prueba con otro periodo o filtros.">
+                            <p-button label="Nuevo gasto" icon="pi pi-plus" (onClick)="openNew()" />
+                            @if (vista() === 'periodo' && hayFiltros()) {
+                                <p-button label="Limpiar filtros" icon="pi pi-filter-slash" [text]="true" (onClick)="limpiarFiltros()" />
+                            }
+                        </app-empty-state>
                     </ng-template>
 
                     <p-menu #menuAcciones [model]="accionesMenu" [popup]="true" appendTo="body" />
@@ -612,6 +608,11 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
         this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
             const id = params.get('editar');
             if (id) this.abrirParaEditar(id);
+            // ?nuevo=1 (atajo N desde otra pantalla): abre el alta y limpia el parámetro.
+            if (params.get('nuevo')) {
+                this.openNew();
+                this.router.navigate([], { queryParams: { nuevo: null }, queryParamsHandling: 'merge', replaceUrl: true });
+            }
         });
 
         this.cargarExtras();

@@ -114,9 +114,19 @@ export class AppMenu {
                 ]
             },
             {
-                label: 'Programación',
+                label: 'Planificación',
                 icon: 'pi pi-fw pi-calendar',
                 items: [
+                    {
+                        label: 'Presupuestos del mes',
+                        icon: 'pi pi-fw pi-chart-bar',
+                        routerLink: ['/presupuestos']
+                    },
+                    {
+                        label: 'Objetivos de ahorro',
+                        icon: 'pi pi-fw pi-flag',
+                        routerLink: ['/objetivos']
+                    },
                     {
                         label: 'Gastos Programados',
                         icon: 'pi pi-fw pi-calendar-minus',
@@ -146,28 +156,28 @@ export class AppMenu {
                 ]
             },
             {
-                label: 'Informes',
-                icon: 'pi pi-fw pi-file-pdf',
+                label: 'Análisis',
+                icon: 'pi pi-fw pi-chart-bar',
                 items: [
                     {
-                        label: 'Presupuestos del mes',
-                        icon: 'pi pi-fw pi-chart-bar',
-                        routerLink: ['/presupuestos']
+                        label: 'Análisis',
+                        icon: 'pi pi-fw pi-chart-line',
+                        routerLink: ['/analisis']
                     },
                     {
-                        label: 'Objetivos de ahorro',
-                        icon: 'pi pi-fw pi-flag',
-                        routerLink: ['/objetivos']
+                        label: 'Resumen del mes',
+                        icon: 'pi pi-fw pi-calendar',
+                        routerLink: ['/resumen-mensual']
+                    },
+                    {
+                        label: 'Informe PDF',
+                        icon: 'pi pi-fw pi-file-pdf',
+                        routerLink: ['/reportes']
                     },
                     {
                         label: 'Etiquetas',
                         icon: 'pi pi-fw pi-hashtag',
                         routerLink: ['/etiquetas']
-                    },
-                    {
-                        label: 'Presupuesto',
-                        icon: 'pi pi-fw pi-file-pdf',
-                        routerLink: ['/reportes']
                     }
                 ]
             },

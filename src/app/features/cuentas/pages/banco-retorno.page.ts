@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -17,7 +18,7 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
 @Component({
     selector: 'app-banco-retorno-page',
     standalone: true,
-    imports: [CommonModule, FormsModule, RouterModule, ButtonModule, SelectModule, HideAmountPipe],
+    imports: [EmptyStateComponent, CommonModule, FormsModule, RouterModule, ButtonModule, SelectModule, HideAmountPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <div class="card max-w-3xl mx-auto">
@@ -27,12 +28,9 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                     <p class="font-semibold m-0">Conectando con tu banco…</p>
                 </div>
             } @else if (estado() === 'error') {
-                <div class="kash-empty">
-                    <div class="kash-empty-icon"><i class="pi pi-times"></i></div>
-                    <p class="text-900 font-semibold text-lg m-0">No se pudo conectar el banco</p>
-                    <p class="text-500 m-0">{{ error() }}</p>
-                    <p-button label="Volver a Cuentas" icon="pi pi-arrow-left" routerLink="/cuentas" class="mt-2" />
-                </div>
+                <app-empty-state icon="pi pi-times" titulo="No se pudo conectar el banco" [descripcion]="error()">
+                    <p-button label="Volver a Cuentas" icon="pi pi-arrow-left" routerLink="/cuentas" />
+                </app-empty-state>
             } @else if (conexion(); as c) {
                 <h2 class="text-xl font-bold mt-0 mb-1 flex items-center gap-2"><i class="pi pi-check-circle text-green-500"></i> {{ c.banco }} conectado</h2>
                 <p class="text-600 mt-0 mb-4">Elige con qué cuenta de Kash se corresponde cada cuenta del banco. Solo se importarán los movimientos de las cuentas vinculadas.</p>

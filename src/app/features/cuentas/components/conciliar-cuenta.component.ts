@@ -1,4 +1,5 @@
 import { Component, ChangeDetectionStrategy, computed, effect, inject, input, model, output, signal } from '@angular/core';
+import { PanelSkeletonComponent } from '@/shared/components/panel-skeleton.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -27,7 +28,7 @@ const TOLERANCIA = 0.005;
 @Component({
     selector: 'app-conciliar-cuenta',
     standalone: true,
-    imports: [CommonModule, FormsModule, DialogModule, ButtonModule, InputNumberModule],
+    imports: [PanelSkeletonComponent, CommonModule, FormsModule, DialogModule, ButtonModule, InputNumberModule],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <p-dialog [visible]="visible()" (visibleChange)="visible.set($event)" [modal]="true" [style]="{ width: '34rem', maxWidth: '95vw' }" [header]="'Conciliar ' + (cuenta()?.nombre ?? '')">
@@ -65,7 +66,7 @@ const TOLERANCIA = 0.005;
 
                 <div class="text-xs font-bold uppercase text-500 mb-2">Movimientos de los últimos {{ diasRevision }} días</div>
                 @if (cargando()) {
-                    <div class="text-sm text-500">Cargando…</div>
+                    <app-panel-skeleton tipo="filas" [filas]="4" etiqueta="Cargando movimientos" />
                 } @else if (movimientos().length === 0) {
                     <div class="text-sm text-500">No hay movimientos recientes en esta cuenta.</div>
                 } @else {

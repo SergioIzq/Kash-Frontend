@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { PanelSkeletonComponent } from '@/shared/components/panel-skeleton.component';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
@@ -14,7 +15,7 @@ import { BancaService, ConfiguracionBanca } from '@/core/services/api/banca.serv
 @Component({
     selector: 'app-configuracion-banca',
     standalone: true,
-    imports: [FormsModule, RouterModule, ButtonModule, InputTextModule],
+    imports: [PanelSkeletonComponent, FormsModule, RouterModule, ButtonModule, InputTextModule],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <div class="card surface-card shadow-2 border-round p-6 mt-2">
@@ -25,7 +26,7 @@ import { BancaService, ConfiguracionBanca } from '@/core/services/api/banca.serv
             </p>
 
             @if (cargando()) {
-                <span class="text-500 text-sm">Cargando…</span>
+                <app-panel-skeleton tipo="filas" [filas]="2" etiqueta="Cargando configuración" />
             } @else if (config()?.configurada && !editando()) {
                 <div class="flex flex-wrap items-center gap-3">
                     <span class="kash-dash-ok"><i class="pi pi-check-circle"></i> Configurada{{ config()?.nombreAplicacion ? ': ' + config()?.nombreAplicacion : '' }}</span>

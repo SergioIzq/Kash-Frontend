@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
+import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
@@ -26,7 +27,7 @@ interface Formulario {
 @Component({
     selector: 'app-objetivos-page',
     standalone: true,
-    imports: [CommonModule, FormsModule, ButtonModule, DialogModule, InputNumberModule, InputTextModule, DatePickerModule, ProgressBarModule, TooltipModule, BasePageTemplateComponent, HideAmountPipe],
+    imports: [CommonModule, FormsModule, ButtonModule, EmptyStateComponent, DialogModule, InputNumberModule, InputTextModule, DatePickerModule, ProgressBarModule, TooltipModule, BasePageTemplateComponent, HideAmountPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     styles: [
         `
@@ -61,8 +62,8 @@ interface Formulario {
                                     }
                                 </div>
                                 <div class="flex gap-1">
-                                    <p-button icon="pi pi-pencil" [text]="true" [rounded]="true" pTooltip="Editar" (onClick)="editar(o)" />
-                                    <p-button icon="pi pi-trash" [text]="true" [rounded]="true" severity="danger" pTooltip="Eliminar" (onClick)="eliminar(o)" />
+                                    <p-button ariaLabel="Editar" icon="pi pi-pencil" [text]="true" [rounded]="true" pTooltip="Editar" (onClick)="editar(o)" />
+                                    <p-button ariaLabel="Eliminar" icon="pi pi-trash" [text]="true" [rounded]="true" severity="danger" pTooltip="Eliminar" (onClick)="eliminar(o)" />
                                 </div>
                             </div>
                             <p-progressbar [value]="progreso(o)" [showValue]="false" [styleClass]="progreso(o) >= 100 ? 'completado' : ''" />
@@ -83,7 +84,9 @@ interface Formulario {
                         </div>
                     } @empty {
                         @if (!cargando()) {
-                            <div class="col-span-2 text-center text-500 py-6">Aún no tienes objetivos. Crea el primero: un viaje, un coche, un colchón para imprevistos…</div>
+                            <app-empty-state class="col-span-2" icon="pi pi-flag" titulo="Aún no tienes objetivos" descripcion="Ponte una meta (un viaje, un coche, un colchón para imprevistos…) y sigue cuánto llevas ahorrado.">
+                                <p-button label="Nuevo objetivo" icon="pi pi-plus" (onClick)="nuevo()" />
+                            </app-empty-state>
                         }
                     }
                 </div>

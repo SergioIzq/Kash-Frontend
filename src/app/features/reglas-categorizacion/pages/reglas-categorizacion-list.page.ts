@@ -1,4 +1,5 @@
 import { Component, inject, ChangeDetectionStrategy, ViewChild, signal, effect } from '@angular/core';
+import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
@@ -25,7 +26,7 @@ import { LayoutService } from '@/layout/service/layout.service';
 @Component({
     selector: 'app-reglas-categorizacion-list',
     standalone: true,
-    imports: [
+    imports: [EmptyStateComponent,
         CommonModule,
         FormsModule,
         ButtonModule,
@@ -73,7 +74,7 @@ import { LayoutService } from '@/layout/service/layout.service';
                             <p-button label="Nueva Regla" icon="pi pi-plus" severity="secondary" class="mr-2" (onClick)="openNew()" />
                         </ng-template>
                         <ng-template #end>
-                            <p-button icon="pi pi-refresh" severity="secondary" [outlined]="true" (onClick)="refreshTable()" pTooltip="Actualizar" />
+                            <p-button ariaLabel="Actualizar" icon="pi pi-refresh" severity="secondary" [outlined]="true" (onClick)="refreshTable()" pTooltip="Actualizar" />
                         </ng-template>
                     </p-toolbar>
 
@@ -145,8 +146,8 @@ import { LayoutService } from '@/layout/service/layout.service';
                                     <p-toggleswitch [ngModel]="regla.activo" (ngModelChange)="onToggleActivo(regla, $event)" />
                                 </td>
                                 <td>
-                                    <p-button icon="pi pi-pencil" class="mr-2" [rounded]="true" [outlined]="true" (click)="editRegla(regla)" />
-                                    <p-button icon="pi pi-trash" severity="danger" [rounded]="true" [outlined]="true" (click)="deleteRegla(regla)" />
+                                    <p-button ariaLabel="Editar regla" pTooltip="Editar" icon="pi pi-pencil" class="mr-2" [rounded]="true" [outlined]="true" (click)="editRegla(regla)" />
+                                    <p-button ariaLabel="Eliminar regla" pTooltip="Eliminar" icon="pi pi-trash" severity="danger" [rounded]="true" [outlined]="true" (click)="deleteRegla(regla)" />
                                 </td>
                             </tr>
                         </ng-template>
@@ -154,12 +155,9 @@ import { LayoutService } from '@/layout/service/layout.service';
                         <ng-template #emptymessage>
                             <tr>
                                 <td colspan="7" style="padding: 2rem">
-                                    <div class="text-center py-8">
-                                        <i class="pi pi-filter-slash text-500 text-5xl mb-3"></i>
-                                        <p class="text-900 font-semibold text-xl mb-2">No hay reglas de categorización</p>
-                                        <p class="text-600 mb-4">Crea tu primera regla para que Kash clasifique tus movimientos importados automáticamente.</p>
-                                        <p-button label="Crear Regla" icon="pi pi-plus" (onClick)="openNew()" />
-                                    </div>
+                                    <app-empty-state icon="pi pi-filter-slash" titulo="No hay reglas de categorización" descripcion="Crea tu primera regla para que Kash clasifique tus movimientos importados automáticamente.">
+                                        <p-button label="Nueva regla" icon="pi pi-plus" (onClick)="openNew()" />
+                                    </app-empty-state>
                                 </td>
                             </tr>
                         </ng-template>
@@ -236,12 +234,9 @@ import { LayoutService } from '@/layout/service/layout.service';
                         </ng-template>
 
                         <ng-template #empty>
-                            <div class="text-center py-8">
-                                <i class="pi pi-filter-slash text-500 text-5xl mb-3"></i>
-                                <p class="text-900 font-semibold text-xl mb-2">No hay reglas de categorización</p>
-                                <p class="text-600 mb-4">Crea tu primera regla para que Kash clasifique tus movimientos importados automáticamente.</p>
-                                <p-button label="Crear Regla" icon="pi pi-plus" (onClick)="openNew()" />
-                            </div>
+                            <app-empty-state icon="pi pi-filter-slash" titulo="No hay reglas de categorización" descripcion="Crea tu primera regla para que Kash clasifique tus movimientos importados automáticamente.">
+                                <p-button label="Nueva regla" icon="pi pi-plus" (onClick)="openNew()" />
+                            </app-empty-state>
                         </ng-template>
                     </p-dataView>
                     }

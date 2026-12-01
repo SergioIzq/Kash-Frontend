@@ -18,6 +18,7 @@ import { Ingreso } from '@/core/models';
 
 // Servicios
 import { IngresoService } from '@/core/services/api/ingreso.service';
+import { MovimientoExtraService } from '@/core/services/api/movimiento-extra.service';
 import { ConceptoService } from '@/core/services/api/concepto.service';
 import { CategoriaService } from '@/core/services/api/categoria.service';
 import { CuentaService } from '@/core/services/api/cuenta.service';
@@ -36,6 +37,9 @@ import { PersonaStore } from '@/features/personas/store/persona.store';
 // Catálogo completo con scroll perezoso + botón "cerrar teclado" en el header del desplegable
 import { CatalogItem, CargadorCatalogoScroll } from '@/shared/utils/catalogo-scroll.util';
 import { CerrarTecladoBotonComponent } from '@/shared/components';
+
+/** Lo que el formulario entrega a la página: el ingreso y, si se eligió, la factura a adjuntar tras guardarlo. */
+export type IngresoGuardado = Partial<Ingreso> & { factura?: File | null };
 
 interface IngresoFormData extends Omit<Partial<Ingreso>, 'fecha'> {
     fecha?: Date | string;
@@ -67,6 +71,22 @@ interface IngresoFormData extends Omit<Partial<Ingreso>, 'fecha'> {
                     <span class="font-bold text-xl text-900">{{ isEditMode() ? 'Editar Ingreso' : 'Nuevo Ingreso' }}</span>
                 </div>
             </ng-template>
+
+            <!-- Factura o justificante (foto o PDF): se sube al guardar el ingreso. -->
+            <div class="flex flex-wrap items-center gap-2 p-3 mb-2 border-round surface-card border-1 surface-border">
+                <input #facturaArchivo type="file" accept="image/*,application/pdf" class="hidden" (change)="elegirFactura($event)" (cancel)="$event.stopPropagation()" />
+                <p-button [label]="facturaExistente() ? 'Cambiar factura' : 'Adjuntar factura'" icon="pi pi-paperclip" severity="secondary" [outlined]="true" size="small" (onClick)="facturaArchivo.click()" />
+                <span class="text-sm flex-1" [class.text-500]="!facturaNombre()" [class.text-green-600]="facturaNombre()" aria-live="polite">
+                    @if (facturaNombre(); as n) {
+                        «{{ n }}» se adjuntará al guardar.
+                    } @else if (!facturaExistente()) {
+                        Foto o PDF de la factura o justificante
+                    }
+                </span>
+                @if (facturaExistente()) {
+                    <a [href]="facturaExistente()" target="_blank" rel="noopener" class="text-sm text-primary"><i class="pi pi-paperclip"></i> Ver factura</a>
+                }
+            </div>
 
             <div class="grid grid-cols-12 gap-4 p-fluid py-2">
                 <div class="col-span-12 field">
@@ -382,6 +402,7 @@ export class IngresoFormModalComponent {
     private formaPagoService = inject(FormaPagoService);
     private clienteService = inject(ClienteService);
     private personaService = inject(PersonaService);
+    private movimientoExtraService = inject(MovimientoExtraService);
 
     // Catálogo completo con scroll perezoso (aparece al seguir bajando tras "recientes"/búsqueda)
     private readonly conceptoScroll = new CargadorCatalogoScroll<CatalogItem>((page, pageSize) => this.conceptoService.getConceptos(page, pageSize, '', 'nombre', 'asc', this.selectedCategoria?.id));
@@ -396,8 +417,8 @@ export class IngresoFormModalComponent {
     ingreso = input<Partial<Ingreso> | null>(null);
     /** La página lo pone a true mientras espera al servidor; el panel no se cierra hasta que confirma. */
     guardando = input(false);
-    save = output<Partial<Ingreso>>();
-    saveAndNew = output<Partial<Ingreso>>();
+    save = output<IngresoGuardado>();
+    saveAndNew = output<IngresoGuardado>();
     cancel = output<void>();
 
     // Estado del formulario
@@ -446,12 +467,40 @@ export class IngresoFormModalComponent {
             const ingresoData = this.ingreso();
             if (ingresoData) {
                 this.loadFormData();
+                this.cargarFactura(ingresoData.id ?? null);
             }
         });
     }
 
     isEditMode = signal(false);
     private estadoInicial = '';
+
+    // ── Factura adjunta ──────────────────────────────────────────────────────
+    private factura: File | null = null;
+    facturaNombre = signal<string | null>(null);
+    facturaExistente = signal<string | null>(null);
+
+    elegirFactura(event: Event): void {
+        const input = event.target as HTMLInputElement;
+        const archivo = input.files?.[0];
+        input.value = '';
+        if (!archivo) return;
+        this.factura = archivo;
+        this.facturaNombre.set(archivo.name);
+    }
+
+    private cargarFactura(ingresoId: string | null): void {
+        this.factura = null;
+        this.facturaNombre.set(null);
+        this.facturaExistente.set(null);
+        if (!ingresoId) return;
+        this.movimientoExtraService
+            .porMovimiento('ingreso')
+            .then((mapa) => {
+                if (this.ingreso()?.id === ingresoId) this.facturaExistente.set(mapa.get(ingresoId)?.adjuntoUrl ?? null);
+            })
+            .catch(() => undefined);
+    }
 
     private loadFormData() {
         const ingresoData = this.ingreso();
@@ -1118,10 +1167,11 @@ export class IngresoFormModalComponent {
 
         // No se cierra aquí: la página cierra (o reinicia para "y nuevo") cuando el servidor confirma,
         // así un error no hace perder lo escrito.
+        const conFactura: IngresoGuardado = { ...ingresoToSave, factura: this.factura };
         if (yNuevo) {
-            this.saveAndNew.emit(ingresoToSave);
+            this.saveAndNew.emit(conFactura);
         } else {
-            this.save.emit(ingresoToSave);
+            this.save.emit(conFactura);
         }
     }
 

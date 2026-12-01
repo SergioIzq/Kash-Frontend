@@ -6,12 +6,14 @@ import { AppTopbar } from './app.topbar';
 import { AppSidebar } from './app.sidebar';
 import { AppFooter } from './app.footer';
 import { DeshacerToastComponent } from '@/shared/components/deshacer-toast.component';
+import { NuevaVersionToastComponent } from '@/shared/components/nueva-version-toast.component';
+import { AppAtajos } from './app.atajos';
 import { LayoutService } from '../service/layout.service';
 
 @Component({
     selector: 'app-layout',
     standalone: true,
-    imports: [CommonModule, AppTopbar, AppSidebar, RouterModule, AppFooter, DeshacerToastComponent],
+    imports: [CommonModule, AppTopbar, AppSidebar, RouterModule, AppFooter, DeshacerToastComponent, NuevaVersionToastComponent, AppAtajos],
     template: `<div class="layout-wrapper" [ngClass]="containerClass">
         <app-topbar></app-topbar>
         <app-sidebar></app-sidebar>
@@ -21,6 +23,8 @@ import { LayoutService } from '../service/layout.service';
             </div>
             <app-footer></app-footer>
             <app-deshacer-toast />
+            <app-nueva-version-toast />
+            <app-atajos />
         </div>
         <div class="layout-mask animate-fadein"></div>
     </div> `

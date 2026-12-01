@@ -1,8 +1,9 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { CardModule } from 'primeng/card';
 import { ButtonModule } from 'primeng/button';
 import { DividerModule } from 'primeng/divider';
+import { AtajosService } from '@/layout/service/atajos.service';
 
 @Component({
     selector: 'app-ayuda',
@@ -14,7 +15,16 @@ import { DividerModule } from 'primeng/divider';
                 <i class="pi pi-question-circle mr-2"></i>
                 Centro de Ayuda
             </h3>
-            <p class="text-700 line-height-3 mb-5">Bienvenido al centro de ayuda de Kash. Aquí encontrarás toda la información necesaria para aprovechar al máximo la aplicación de gestión financiera personal.</p>
+            <p class="text-700 line-height-3 mb-4">Bienvenido al centro de ayuda de Kash. Aquí encontrarás toda la información necesaria para aprovechar al máximo la aplicación de gestión financiera personal.</p>
+
+            <div class="flex flex-wrap items-center gap-3 p-3 mb-5 border-round border-1 surface-border">
+                <i class="pi pi-bolt text-primary text-xl"></i>
+                <div class="flex-1 min-w-0">
+                    <div class="font-semibold">Atajos de teclado</div>
+                    <small class="text-600">Crea gastos con N, busca con / y muévete por la app con G + una tecla. Pulsa <kbd>?</kbd> en cualquier pantalla para verlos.</small>
+                </div>
+                <p-button label="Ver atajos" icon="pi pi-th-large" [outlined]="true" size="small" (onClick)="atajos.mostrarAyuda()" />
+            </div>
 
             <p-divider></p-divider>
 
@@ -183,6 +193,8 @@ import { DividerModule } from 'primeng/divider';
     ]
 })
 export class AyudaPage {
+    readonly atajos = inject(AtajosService);
+
     descargarGuia() {
         const link = document.createElement('a');
         link.href = '/guia-usuario-Kash.pdf';

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, output, signal } from '@angular/core';
+import { PanelSkeletonComponent } from '@/shared/components/panel-skeleton.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
@@ -21,7 +22,7 @@ const COOLDOWN_SINCRONIZACION_MS = 15 * 60 * 1000;
 @Component({
     selector: 'app-bancos-conectados',
     standalone: true,
-    imports: [CommonModule, FormsModule, RouterModule, ButtonModule, SelectModule, DialogModule, TooltipModule, HideAmountPipe],
+    imports: [PanelSkeletonComponent, CommonModule, FormsModule, RouterModule, ButtonModule, SelectModule, DialogModule, TooltipModule, HideAmountPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <div class="kash-bancos mb-4">
@@ -33,7 +34,7 @@ const COOLDOWN_SINCRONIZACION_MS = 15 * 60 * 1000;
             </div>
 
             @if (cargando()) {
-                <span class="text-500 text-sm">Cargando…</span>
+                <app-panel-skeleton tipo="filas" [filas]="2" etiqueta="Cargando bancos conectados" />
             } @else if (!config()?.configurada) {
                 <div class="text-sm text-600 flex flex-wrap items-center gap-2">
                     Lee el saldo y los movimientos de tu banco automáticamente.

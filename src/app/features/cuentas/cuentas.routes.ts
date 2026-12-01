@@ -8,6 +8,7 @@ export default [
     {
         // Redirect URL de Enable Banking: el banco devuelve aquí code y state.
         path: 'banco/retorno',
+        title: 'Conectando banco',
         loadComponent: () => import('./pages/banco-retorno.page').then(m => m.BancoRetornoPage)
     }
 ] as Routes;

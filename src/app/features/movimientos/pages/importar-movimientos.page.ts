@@ -487,7 +487,7 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
                                 <p-autoComplete [(ngModel)]="categoriaLote" [suggestions]="sugerencias()"
                                     (completeMethod)="filtrar($event, categorias())" placeholder="Categoría para las seleccionadas"
                                     [disabled]="selectedReviewRows.length === 0" appendTo="body" class="flex-1" />
-                                <p-button icon="pi pi-tag" size="small" pTooltip="Asignar categoría a las seleccionadas"
+                                <p-button ariaLabel="Asignar categoría a las seleccionadas" icon="pi pi-tag" size="small" pTooltip="Asignar categoría a las seleccionadas"
                                     [disabled]="selectedReviewRows.length === 0 || !categoriaLote.trim()" (onClick)="asignarCategoriaSeleccionadas()" />
                             </div>
                             <p-button label="Crear regla" icon="pi pi-bolt" size="small" [outlined]="true"

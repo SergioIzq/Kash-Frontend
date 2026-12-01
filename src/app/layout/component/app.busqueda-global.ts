@@ -39,7 +39,7 @@ const POR_GRUPO = 5;
         `
     ],
     template: `
-        <button type="button" class="layout-topbar-action" (click)="abrir()" title="Buscar (Ctrl+K o /)">
+        <button type="button" class="layout-topbar-action" (click)="abrir()" title="Buscar (Ctrl+K o /)" aria-label="Buscar">
             <i class="pi pi-search"></i>
         </button>
 

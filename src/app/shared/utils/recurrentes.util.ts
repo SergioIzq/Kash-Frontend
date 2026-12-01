@@ -97,3 +97,75 @@ function calcularMediana(valores: number[]): number {
     const m = Math.floor(v.length / 2);
     return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
 }
+
+/** Cargo mensual que ha subido de precio respecto a lo que se venía pagando. */
+export interface SubidaPrecio {
+    /** Identifica esta subida concreta (concepto + nuevo importe) para poder descartarla. */
+    clave: string;
+    conceptoId: string;
+    conceptoNombre: string;
+    proveedorNombre: string | null;
+    importeAnterior: number;
+    importeNuevo: number;
+    fecha: string;
+    variacion: number;
+    /** Gasto programado del mismo concepto, si lo hay, para proponer actualizar su importe. */
+    programadoId: string | null;
+    programadoImporte: number | null;
+}
+
+const COBROS_PREVIOS_MINIMOS = 2;
+const ESTABILIDAD_PREVIA = 0.05;
+const SUBIDA_MINIMA_RELATIVA = 0.03;
+const SUBIDA_MINIMA_EUROS = 0.5;
+const DIAS_VIGENCIA_SUBIDA = 60;
+
+/**
+ * Suscripciones y recibos que han subido: un concepto que se cobra una vez al mes, con importe estable
+ * en los cobros anteriores (±5 %), cuyo último cobro supera esa referencia en al menos un 3 % y 0,50 €.
+ * Solo cuenta si el último cobro es reciente; incluye los conceptos que ya están programados.
+ */
+export function detectarSubidasPrecio(gastos: Gasto[], programados: GastoProgramado[], hoy = new Date()): SubidaPrecio[] {
+    const programadoPorConcepto = new Map(programados.filter((p) => p.activo).map((p) => [p.conceptoId, p]));
+    const porConcepto = new Map<string, Gasto[]>();
+    for (const g of gastos) {
+        if (!g.conceptoId) continue;
+        const lista = porConcepto.get(g.conceptoId) ?? [];
+        lista.push(g);
+        porConcepto.set(g.conceptoId, lista);
+    }
+
+    const limite = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - DIAS_VIGENCIA_SUBIDA);
+    const subidas: SubidaPrecio[] = [];
+    for (const [conceptoId, lista] of porConcepto) {
+        const meses = new Set(lista.map((g) => g.fecha.slice(0, 7)));
+        // Patrón mensual: como mucho un cargo por mes (se tolera uno de más).
+        if (meses.size < COBROS_PREVIOS_MINIMOS + 1 || lista.length > meses.size + 1) continue;
+
+        const ordenados = [...lista].sort((a, b) => a.fecha.localeCompare(b.fecha));
+        const ultimo = ordenados[ordenados.length - 1];
+        if (new Date(ultimo.fecha) < limite) continue;
+
+        const previos = ordenados.slice(0, -1).map((g) => g.importe);
+        const referencia = calcularMediana(previos);
+        if (referencia <= 0 || previos.some((i) => Math.abs(i - referencia) > referencia * ESTABILIDAD_PREVIA)) continue;
+
+        const diferencia = ultimo.importe - referencia;
+        if (diferencia < SUBIDA_MINIMA_EUROS || diferencia / referencia < SUBIDA_MINIMA_RELATIVA) continue;
+
+        const programado = programadoPorConcepto.get(conceptoId) ?? null;
+        subidas.push({
+            clave: `${conceptoId}:${ultimo.importe.toFixed(2)}`,
+            conceptoId,
+            conceptoNombre: ultimo.conceptoNombre,
+            proveedorNombre: ultimo.proveedorNombre ?? null,
+            importeAnterior: Math.round(referencia * 100) / 100,
+            importeNuevo: Math.round(ultimo.importe * 100) / 100,
+            fecha: ultimo.fecha,
+            variacion: diferencia / referencia,
+            programadoId: programado?.id ?? null,
+            programadoImporte: programado?.importe ?? null
+        });
+    }
+    return subidas.sort((a, b) => b.importeNuevo - b.importeAnterior - (a.importeNuevo - a.importeAnterior));
+}

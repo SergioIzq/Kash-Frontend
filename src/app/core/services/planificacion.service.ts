@@ -6,7 +6,9 @@ import { CuentaService } from '@/core/services/api/cuenta.service';
 import { GastoProgramadoService } from '@/core/services/api/gasto-programado.service';
 import { IngresoProgramadoService } from '@/core/services/api/ingreso-programado.service';
 import { PresupuestoCategoria, PresupuestoService } from '@/core/services/api/presupuesto.service';
-import { detectarGastosRecurrentes, SugerenciaRecurrente } from '@/shared/utils/recurrentes.util';
+import { TraspasoProgramadoService } from '@/core/services/api/traspaso-programado.service';
+import { detectarGastosRecurrentes, detectarSubidasPrecio, SubidaPrecio, SugerenciaRecurrente } from '@/shared/utils/recurrentes.util';
+import { ProyeccionCuenta, proyectarSaldos } from '@/shared/utils/prevision-saldo.util';
 import { esCategoriaInversion, fechaIsoLocal, finDeMes, inicioDeMes, ocurrenciasEnRango } from '@/shared/utils/prevision.util';
 
 export type NivelPresupuesto = 'ok' | 'aviso' | 'superado' | 'sin-limite';
@@ -59,6 +61,7 @@ const SUBIDA_MINIMA_PORCENTAJE = 0.15;
 const SUBIDA_MINIMA_EUROS = 20;
 const VIGENCIA_CACHE_MS = 60_000;
 const MESES_HISTORIAL_RECURRENTES = 4;
+const MESES_HISTORIAL_SUBIDAS = 6;
 const LIMITE_FILAS = 1000;
 
 /**
@@ -73,6 +76,7 @@ export class PlanificacionService {
     private readonly gastoProgramadoService = inject(GastoProgramadoService);
     private readonly ingresoProgramadoService = inject(IngresoProgramadoService);
     private readonly presupuestoService = inject(PresupuestoService);
+    private readonly traspasoProgramadoService = inject(TraspasoProgramadoService);
 
     private cachePresupuestos: { hasta: number; datos: Promise<EstadoPresupuesto[]> } | null = null;
 
@@ -114,6 +118,28 @@ export class PlanificacionService {
             firstValueFrom(this.gastoProgramadoService.getGastosProgramados(1, LIMITE_FILAS)).then((p) => p.items ?? [])
         ]);
         return detectarGastosRecurrentes(gastos, programados, hoy);
+    }
+
+    /** Suscripciones y recibos mensuales cuyo último cobro ha subido respecto a los anteriores. */
+    async subidasDePrecio(): Promise<SubidaPrecio[]> {
+        const hoy = new Date();
+        const desde = new Date(hoy.getFullYear(), hoy.getMonth() - (MESES_HISTORIAL_SUBIDAS - 1), 1);
+        const [gastos, programados] = await Promise.all([
+            this.gastosEntre(desde, hoy),
+            firstValueFrom(this.gastoProgramadoService.getGastosProgramados(1, LIMITE_FILAS)).then((p) => p.items ?? [])
+        ]);
+        return detectarSubidasPrecio(gastos, programados, hoy);
+    }
+
+    /** Saldo previsto de cada cuenta en los próximos `dias`, solo con lo programado. */
+    async previsionSaldos(dias: number): Promise<ProyeccionCuenta[]> {
+        const [cuentas, gastos, ingresos, traspasos] = await Promise.all([
+            firstValueFrom(this.cuentaService.getCuentas(1, LIMITE_FILAS)).then((p) => p.items ?? []),
+            firstValueFrom(this.gastoProgramadoService.getGastosProgramados(1, LIMITE_FILAS)).then((p) => p.items ?? []),
+            firstValueFrom(this.ingresoProgramadoService.getIngresosProgramados(1, LIMITE_FILAS)).then((p) => p.items ?? []),
+            firstValueFrom(this.traspasoProgramadoService.getTraspasosProgramados(1, LIMITE_FILAS)).then((p) => p.items ?? [])
+        ]);
+        return proyectarSaldos(cuentas, gastos, ingresos, traspasos, dias);
     }
 
     /**

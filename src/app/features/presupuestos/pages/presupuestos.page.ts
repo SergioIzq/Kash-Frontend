@@ -2,6 +2,7 @@ import { Component, ChangeDetectionStrategy, computed, inject, signal } from '@a
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
+import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { ProgressBarModule } from 'primeng/progressbar';
 import { SelectModule } from 'primeng/select';
@@ -15,7 +16,7 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
 @Component({
     selector: 'app-presupuestos-page',
     standalone: true,
-    imports: [CommonModule, FormsModule, ButtonModule, InputNumberModule, ProgressBarModule, SelectModule, TooltipModule, BasePageTemplateComponent, HideAmountPipe],
+    imports: [CommonModule, FormsModule, ButtonModule, EmptyStateComponent, InputNumberModule, ProgressBarModule, SelectModule, TooltipModule, BasePageTemplateComponent, HideAmountPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     styles: [
         `
@@ -46,7 +47,7 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                         <i class="pi pi-chart-bar text-primary text-2xl"></i>
                         <span class="font-bold text-2xl">Presupuestos de {{ mesActual }}</span>
                     </div>
-                    <p-button icon="pi pi-refresh" [text]="true" severity="secondary" pTooltip="Actualizar" (onClick)="cargar(true)" />
+                    <p-button ariaLabel="Actualizar" icon="pi pi-refresh" [text]="true" severity="secondary" pTooltip="Actualizar" (onClick)="cargar(true)" />
                 </div>
                 <p class="text-500 mt-0 mb-4">Pon un límite mensual a cada categoría. Te avisamos al llegar al 80 % y al superarlo, aquí, en el dashboard y al registrar un gasto.</p>
 
@@ -79,15 +80,15 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                         </div>
                         <div class="flex gap-2 align-items-center">
                             <p-inputnumber [ngModel]="borradores()[e.categoriaId] ?? e.limite" (ngModelChange)="setBorrador(e.categoriaId, $event)" mode="currency" currency="EUR" locale="es-ES" [min]="0" placeholder="Límite mensual" inputStyleClass="w-32" (keydown.enter)="guardar(e)" />
-                            <p-button icon="pi pi-check" [rounded]="true" [text]="true" pTooltip="Guardar límite" [loading]="guardando() === e.categoriaId" [disabled]="!hayCambio(e)" (onClick)="guardar(e)" />
+                            <p-button ariaLabel="Guardar límite" icon="pi pi-check" [rounded]="true" [text]="true" pTooltip="Guardar límite" [loading]="guardando() === e.categoriaId" [disabled]="!hayCambio(e)" (onClick)="guardar(e)" />
                             @if (e.presupuestoId) {
-                                <p-button icon="pi pi-times" [rounded]="true" [text]="true" severity="danger" pTooltip="Quitar límite" [disabled]="guardando() === e.categoriaId" (onClick)="quitar(e)" />
+                                <p-button ariaLabel="Quitar límite" icon="pi pi-times" [rounded]="true" [text]="true" severity="danger" pTooltip="Quitar límite" [disabled]="guardando() === e.categoriaId" (onClick)="quitar(e)" />
                             }
                         </div>
                     </div>
                 } @empty {
                     @if (!cargando()) {
-                        <div class="text-center text-500 py-6">Este mes aún no hay gastos ni presupuestos. Añade un límite a una categoría para empezar.</div>
+                        <app-empty-state icon="pi pi-chart-bar" titulo="Sin presupuestos este mes" descripcion="Elige una categoría aquí debajo y ponle un límite mensual: te avisaremos al llegar al 80 % y al superarlo." />
                     }
                 }
 

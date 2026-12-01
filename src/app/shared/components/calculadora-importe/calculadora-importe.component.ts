@@ -34,7 +34,7 @@ import { CalculadoraImporte, OperadorCalculadora } from '@/shared/utils/calculad
     host: { style: 'display: contents' },
     template: `
         <p-inputgroup-addon>
-            <p-button type="button" icon="pi pi-calculator" [outlined]="true" severity="secondary" (onClick)="popover.toggle($event)" />
+            <p-button ariaLabel="Abrir calculadora" type="button" icon="pi pi-calculator" [outlined]="true" severity="secondary" (onClick)="popover.toggle($event)" />
 
             <p-popover #popover [appendTo]="'body'" (onShow)="onAbrir()">
                 <div class="calculadora-importe">

@@ -136,19 +136,33 @@ export const appRoutes: Routes = [
                         loadChildren: () => import('./app/features/reportes/reportes.routes')
                     },
                     {
+                        path: 'analisis',
+                        title: 'Análisis',
+                        loadComponent: () => import('./app/features/analisis/pages/analisis.page').then((m) => m.AnalisisPage)
+                    },
+                    {
+                        path: 'resumen-mensual',
+                        title: 'Resumen del mes',
+                        loadComponent: () => import('./app/features/resumen-mensual/pages/resumen-mensual.page').then((m) => m.ResumenMensualPage)
+                    },
+                    {
                         path: 'presupuestos',
+                        title: 'Presupuestos',
                         loadComponent: () => import('./app/features/presupuestos/pages/presupuestos.page').then((m) => m.PresupuestosPage)
                     },
                     {
                         path: 'objetivos',
+                        title: 'Objetivos de ahorro',
                         loadComponent: () => import('./app/features/objetivos/pages/objetivos.page').then((m) => m.ObjetivosPage)
                     },
                     {
                         path: 'compartidos',
+                        title: 'Gastos compartidos',
                         loadComponent: () => import('./app/features/compartidos/pages/compartidos.page').then((m) => m.CompartidosPage)
                     },
                     {
                         path: 'etiquetas',
+                        title: 'Etiquetas',
                         loadComponent: () => import('./app/features/etiquetas/pages/etiquetas.page').then((m) => m.EtiquetasPage)
                     },
                     {

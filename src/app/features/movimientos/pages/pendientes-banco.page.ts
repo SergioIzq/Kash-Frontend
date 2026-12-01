@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { PanelSkeletonComponent } from '@/shared/components/panel-skeleton.component';
+import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
@@ -23,7 +25,7 @@ interface FilaPendiente extends MovimientoBancoPendiente {
 @Component({
     selector: 'app-pendientes-banco-page',
     standalone: true,
-    imports: [CommonModule, FormsModule, RouterModule, ButtonModule, CheckboxModule, AutoCompleteModule, TooltipModule, HideAmountPipe],
+    imports: [PanelSkeletonComponent, EmptyStateComponent, CommonModule, FormsModule, RouterModule, ButtonModule, CheckboxModule, AutoCompleteModule, TooltipModule, HideAmountPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <div class="card">
@@ -41,14 +43,11 @@ interface FilaPendiente extends MovimientoBancoPendiente {
             </div>
 
             @if (cargando()) {
-                <span class="text-500 text-sm">Cargando…</span>
+                <app-panel-skeleton tipo="tabla" [filas]="5" etiqueta="Cargando movimientos del banco" />
             } @else if (!filas().length) {
-                <div class="kash-empty">
-                    <div class="kash-empty-icon"><i class="pi pi-check"></i></div>
-                    <p class="text-900 font-semibold text-lg m-0">Todo al día</p>
-                    <p class="text-500 m-0">No hay movimientos nuevos del banco por revisar.</p>
-                    <p-button label="Ver bancos conectados" icon="pi pi-building-columns" [text]="true" routerLink="/cuentas" class="mt-2" />
-                </div>
+                <app-empty-state icon="pi pi-check" titulo="Todo al día" descripcion="No hay movimientos nuevos del banco por revisar.">
+                    <p-button label="Ver bancos conectados" icon="pi pi-building-columns" [text]="true" routerLink="/cuentas" />
+                </app-empty-state>
             } @else {
                 <label class="flex items-center gap-2 text-sm mb-2">
                     <p-checkbox [binary]="true" [ngModel]="todas()" (ngModelChange)="marcarTodas($event)" />

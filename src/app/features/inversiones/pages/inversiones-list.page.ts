@@ -1,4 +1,5 @@
 import { Component, inject, ChangeDetectionStrategy, signal, computed, effect, untracked, OnInit, OnDestroy } from '@angular/core';
+import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { ButtonModule } from 'primeng/button';
 import { TableModule } from 'primeng/table';
@@ -26,7 +27,7 @@ import { PortfolioLiveChartComponent } from '../components/portfolio-live-chart.
 @Component({
     selector: 'app-inversiones-list-page',
     standalone: true,
-    imports: [
+    imports: [EmptyStateComponent,
         CommonModule,
         ButtonModule,
         TableModule,
@@ -219,7 +220,7 @@ import { PortfolioLiveChartComponent } from '../components/portfolio-live-chart.
                         </div>
                     </div>
                     <div class="page-header-actions">
-                        <p-button
+                        <p-button ariaLabel="Ayuda / Glosario"
                             icon="pi pi-question-circle"
                             severity="secondary"
                             [outlined]="true"
@@ -227,7 +228,7 @@ import { PortfolioLiveChartComponent } from '../components/portfolio-live-chart.
                             pTooltip="Ayuda / Glosario"
                             (onClick)="showHelp.set(true)"
                         />
-                        <p-button
+                        <p-button ariaLabel="Actualizar precios"
                             icon="pi pi-refresh"
                             severity="secondary"
                             [outlined]="true"
@@ -576,7 +577,7 @@ import { PortfolioLiveChartComponent } from '../components/portfolio-live-chart.
                                 <!-- Acciones -->
                                 <td>
                                     <div class="flex gap-1">
-                                        <p-button
+                                        <p-button ariaLabel="Editar"
                                             icon="pi pi-pencil"
                                             [rounded]="true"
                                             [outlined]="true"
@@ -584,7 +585,7 @@ import { PortfolioLiveChartComponent } from '../components/portfolio-live-chart.
                                             pTooltip="Editar"
                                             (onClick)="editInversion(pos)"
                                         />
-                                        <p-button
+                                        <p-button ariaLabel="Eliminar"
                                             icon="pi pi-trash"
                                             severity="danger"
                                             [rounded]="true"
@@ -616,12 +617,9 @@ import { PortfolioLiveChartComponent } from '../components/portfolio-live-chart.
                         <ng-template #emptymessage>
                             <tr>
                                 <td colspan="10" style="padding: 2rem">
-                                    <div class="text-center py-8">
-                                        <i class="pi pi-chart-line text-500 text-5xl mb-3 block"></i>
-                                        <p class="text-900 font-semibold text-xl mb-2">Sin posiciones</p>
-                                        <p class="text-600 mb-4">Añade tu primera inversión para empezar a trackear tu portfolio</p>
+                                    <app-empty-state icon="pi pi-chart-line" titulo="Sin posiciones" descripcion="Añade tu primera inversión para empezar a trackear tu portfolio">
                                         <p-button label="Añadir inversión" icon="pi pi-plus" (onClick)="openNew()" />
-                                    </div>
+                                    </app-empty-state>
                                 </td>
                             </tr>
                         </ng-template>
@@ -735,12 +733,9 @@ import { PortfolioLiveChartComponent } from '../components/portfolio-live-chart.
                         </ng-template>
 
                         <ng-template #empty>
-                            <div class="text-center py-8">
-                                <i class="pi pi-chart-line text-500 text-5xl mb-3 block"></i>
-                                <p class="text-900 font-semibold text-xl mb-2">Sin posiciones</p>
-                                <p class="text-600 mb-4">Añade tu primera inversión para empezar a trackear tu portfolio</p>
+                            <app-empty-state icon="pi pi-chart-line" titulo="Sin posiciones" descripcion="Añade tu primera inversión para empezar a trackear tu portfolio">
                                 <p-button label="Añadir inversión" icon="pi pi-plus" (onClick)="openNew()" />
-                            </div>
+                            </app-empty-state>
                         </ng-template>
                     </p-dataView>
                     }

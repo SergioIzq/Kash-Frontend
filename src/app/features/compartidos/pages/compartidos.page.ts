@@ -1,7 +1,9 @@
 import { Component, ChangeDetectionStrategy, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { RouterModule } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
+import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { BasePageTemplateComponent } from '@sergioizq/ngx-crud-ui';
 import { MovimientoExtraService, SaldoPersona } from '@/core/services/api/movimiento-extra.service';
@@ -11,7 +13,7 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
 @Component({
     selector: 'app-compartidos-page',
     standalone: true,
-    imports: [CommonModule, ButtonModule, BasePageTemplateComponent, HideAmountPipe],
+    imports: [CommonModule, ButtonModule, RouterModule, EmptyStateComponent, BasePageTemplateComponent, HideAmountPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <ngxc-base-page-template [loading]="cargando() && saldos().length === 0" [skeletonType]="'table'">
@@ -46,7 +48,9 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                         </div>
                     } @empty {
                         @if (!cargando()) {
-                            <div class="text-center text-500 py-6">Nadie te debe nada ahora mismo.</div>
+                            <app-empty-state icon="pi pi-users" titulo="Nadie te debe nada" descripcion="Cuando pagues algo a medias, marca en el gasto la parte de la otra persona y aparecerá aquí hasta que te la devuelva.">
+                                <p-button label="Ir a gastos" icon="pi pi-arrow-right" iconPos="right" [outlined]="true" routerLink="/gastos" />
+                            </app-empty-state>
                         }
                     }
                 </div>
