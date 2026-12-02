@@ -29,7 +29,7 @@ import { BasePageComponent, BasePageTemplateComponent } from '@sergioizq/ngx-cru
                     <form [formGroup]="form" (ngSubmit)="onSubmit()" class="w-full md:w-120 animate-fadein">
                         <div class="flex flex-col gap-2 mb-6">
                             <label for="password" class="font-medium text-surface-900 dark:text-surface-0">Nueva Contraseña</label>
-                            <p-password id="password" formControlName="password" [toggleMask]="true" class="w-full" [inputStyle]="{ width: '100%' }" placeholder="Mínimo 6 caracteres" [feedback]="true"> </p-password>
+                            <p-password id="password" autocomplete="new-password" formControlName="password" [toggleMask]="true" class="w-full" [inputStyle]="{ width: '100%' }" placeholder="Mínimo 6 caracteres" [feedback]="true"> </p-password>
 
                             @if (form.get('password')?.touched && form.get('password')?.invalid) {
                                 <small class="text-red-500">La contraseña es requerida (mín. 6 caracteres).</small>

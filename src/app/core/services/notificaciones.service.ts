@@ -1,9 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
-import { environment } from '../../../environments/environment';
-import { Result } from '@/core/models/common.model';
 import { PlanificacionService } from './planificacion.service';
+import { BandejaBancoService } from './bandeja-banco.service';
 import { fechaIsoLocal } from '@/shared/utils/prevision.util';
 
 export type TipoNotificacion = 'presupuesto' | 'programado' | 'saldo' | 'banco' | 'subida' | 'resumen';
@@ -36,7 +33,7 @@ const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', '
 @Injectable({ providedIn: 'root' })
 export class NotificacionesService {
     private readonly planificacion = inject(PlanificacionService);
-    private readonly http = inject(HttpClient);
+    private readonly bandeja = inject(BandejaBancoService);
 
     readonly notificaciones = signal<Notificacion[]>([]);
     readonly cargando = signal(false);
@@ -64,11 +61,15 @@ export class NotificacionesService {
         if (Date.now() - this.ultimaCarga > MINIMO_ENTRE_RECARGAS_MS) this.refrescar();
     }
 
-    refrescar(): Promise<void> {
+    /**
+     * Sin `forzar` reutiliza lo que el dashboard (u otra pantalla) acabe de pedir: al entrar, ambos
+     * cargan a la vez y comparten las mismas peticiones. El botón de actualizar sí fuerza datos nuevos.
+     */
+    refrescar(forzar = false): Promise<void> {
         if (this.enCurso) return this.enCurso;
         this.cargando.set(true);
-        this.planificacion.invalidar();
-        this.enCurso = this.calcular()
+        if (forzar) this.planificacion.invalidar();
+        this.enCurso = this.calcular(forzar)
             .then((lista) => {
                 this.notificaciones.set(lista.sort((a, b) => ORDEN[a.severidad] - ORDEN[b.severidad]));
                 this.ultimaCarga = Date.now();
@@ -89,9 +90,9 @@ export class NotificacionesService {
         this.ultimaCarga = 0;
     }
 
-    private async calcular(): Promise<Notificacion[]> {
+    private async calcular(forzar: boolean): Promise<Notificacion[]> {
         // Cada fuente es independiente: si una falla, las demás siguen avisando.
-        const fuentes = await Promise.allSettled([this.presupuestos(), this.programados(), this.saldos(), this.banco(), this.subidas()]);
+        const fuentes = await Promise.allSettled([this.presupuestos(), this.programados(), this.saldos(), this.banco(forzar), this.subidas()]);
         const lista = fuentes.flatMap((f) => (f.status === 'fulfilled' ? f.value : []));
         return [...lista, ...this.resumen()];
     }
@@ -145,11 +146,10 @@ export class NotificacionesService {
             });
     }
 
-    private async banco(): Promise<Notificacion[]> {
-        // Sin aviso global de error: sin banco conectado este endpoint puede fallar y no debe molestar.
-        const headers = new HttpHeaders({ 'X-Skip-Global-Error': '1' });
-        const respuesta = await firstValueFrom(this.http.get<Result<unknown[]>>(`${environment.apiUrl}/banca/pendientes`, { headers }));
-        const n = respuesta?.value?.length ?? 0;
+    private async banco(forzar: boolean): Promise<Notificacion[]> {
+        // La bandeja ya la cargan menú y dashboard (y sin banco vinculado no pide nada más).
+        await this.bandeja.cargar(forzar);
+        const n = this.bandeja.porRevisar();
         if (!n) return [];
         return [
             {

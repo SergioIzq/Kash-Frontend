@@ -1,10 +1,17 @@
 html {
     height: 100%;
     font-size: 14px;
+    /* Evita que iOS/Android agranden el texto al girar el móvil. */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    /* Sin zoom por doble toque: los toques responden al instante. El pellizco para ampliar sigue funcionando. */
+    touch-action: manipulation;
+    /* Sin el recuadro gris que pintan iOS/Android al tocar enlaces y botones. */
+    -webkit-tap-highlight-color: transparent;
 }
 
 body {
-    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-family: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
     font-feature-settings: 'cv11', 'ss01';
     color: var(--text-color);
     background-color: var(--surface-ground);
@@ -22,4 +29,32 @@ a {
 
 .layout-wrapper {
     min-height: 100vh;
+    min-height: 100dvh;
+}
+
+/* ---------------------------------------------------------------------------
+   Pantallas táctiles
+--------------------------------------------------------------------------- */
+@media (pointer: coarse) {
+    /* iOS hace zoom automático al enfocar un campo con letra < 16px (aquí 1rem = 14px).
+       Con 16px no hay zoom y se sigue pudiendo pellizcar para ampliar (accesibilidad). */
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
+    textarea,
+    select,
+    [contenteditable='true'],
+    .p-inputtext {
+        font-size: 16px !important;
+    }
+
+    /* El scroll dentro de menús, diálogos y desplegables no arrastra la página de detrás. */
+    .layout-sidebar,
+    .p-dialog-content,
+    .p-drawer-content,
+    .p-select-list-container,
+    .p-autocomplete-list-container,
+    .p-multiselect-list-container,
+    .p-menu,
+    .p-popover-content {
+        overscroll-behavior: contain;
+    }
 }

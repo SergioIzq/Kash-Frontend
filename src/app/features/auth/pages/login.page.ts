@@ -34,7 +34,7 @@ import { BasePageComponent, BasePageTemplateComponent } from '@sergioizq/ngx-cru
                             pInputText
                             id="correo"
                             formControlName="correo"
-                            type="text"
+                            type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" enterkeyhint="next"
                             placeholder="tu@correo.com"
                             class="w-full md:w-120"
                             [ngClass]="{ 'ng-invalid ng-dirty': loginForm.get('correo')?.touched && loginForm.get('correo')?.invalid }"
@@ -49,7 +49,7 @@ import { BasePageComponent, BasePageTemplateComponent } from '@sergioizq/ngx-cru
 
                     <div class="mb-6">
                         <label for="password" class="block text-surface-900 dark:text-surface-0 font-medium text-xl mb-2">Contraseña</label>
-                        <p-password id="password" formControlName="password" placeholder="Contraseña" [toggleMask]="true" styleClass="w-full" [fluid]="true" [feedback]="false"></p-password>
+                        <p-password id="password" autocomplete="current-password" formControlName="password" placeholder="Contraseña" [toggleMask]="true" styleClass="w-full" [fluid]="true" [feedback]="false"></p-password>
                         @if (loginForm.get('password')?.touched && loginForm.get('password')?.hasError('required')) {
                             <small class="text-red-500 mt-1 block">La contraseña es obligatoria.</small>
                         }

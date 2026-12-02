@@ -1,3 +1,5 @@
+import { SwipeEliminarDirective } from '@/shared/directives/swipe-eliminar.directive';
+import { alArrastrarParaRecargar } from '@/layout/service/pull-to-refresh.service';
 import { Component, inject, ChangeDetectionStrategy, ViewChild, signal, computed, effect } from '@angular/core';
 import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { CommonModule } from '@angular/common';
@@ -24,7 +26,7 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
 @Component({
     selector: 'app-traspasos-programados-list-page',
     standalone: true,
-    imports: [EmptyStateComponent,
+    imports: [SwipeEliminarDirective, EmptyStateComponent,
         CommonModule,
         FormsModule,
         ButtonModule,
@@ -185,7 +187,7 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                         <ng-template #list let-traspasos>
                             <div class="kash-list">
                                 @for (traspaso of traspasos; track traspaso.id) {
-                                    <div class="kash-list-item" [class.opacity-60]="!traspaso.activo" role="button" tabindex="0" (click)="editTraspaso(traspaso)" (keydown.enter)="editTraspaso(traspaso)">
+                                    <div class="kash-list-item" [class.opacity-60]="!traspaso.activo" role="button" tabindex="0" (click)="editTraspaso(traspaso)" (keydown.enter)="editTraspaso(traspaso)" (kashSwipeEliminar)="deleteTraspaso(traspaso)">
                                         <div class="kash-list-icon kash-list-icon-traspaso"><i class="pi pi-sync"></i></div>
                                         <div class="flex-1 min-w-0">
                                             <div class="font-semibold text-900 truncate">{{ traspaso.cuentaOrigenNombre }} → {{ traspaso.cuentaDestinoNombre }}</div>
@@ -224,6 +226,9 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
     `
 })
 export class TraspasosProgramadosListPage {
+    /** Móvil (app instalada): tirar hacia abajo desde arriba recarga la lista. */
+    private readonly recargaTactil = alArrastrarParaRecargar(() => this.refreshTable());
+
     traspasosStore = inject(TraspasosProgramadosStore);
     protected readonly layout = inject(LayoutService);
     private messageService = inject(MessageService);

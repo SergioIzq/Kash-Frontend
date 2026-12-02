@@ -72,7 +72,9 @@ const LIMITE_FILAS = 1000;
 /**
  * Presupuestos del mes, detección de gastos recurrentes y previsión de saldo, calculados
  * en el cliente con los endpoints existentes (gastos por periodo, programados, cuentas).
- * Guarda los resultados un minuto para que dashboard y formularios no repitan peticiones.
+ * Cada dato de la API se pide una sola vez por minuto y se comparte entre dashboard, notificaciones
+ * y formularios (también mientras la petición está en curso). Los gastos se piden de una vez para
+ * los últimos meses y cada cálculo filtra su rango, en vez de una petición por rango.
  */
 @Injectable({ providedIn: 'root' })
 export class PlanificacionService {
@@ -84,20 +86,30 @@ export class PlanificacionService {
     private readonly traspasoProgramadoService = inject(TraspasoProgramadoService);
     private readonly bandeja = inject(BandejaBancoService);
 
-    private cachePresupuestos: { hasta: number; datos: Promise<EstadoPresupuesto[]> } | null = null;
+    private readonly cache = new Map<string, { hasta: number; datos: Promise<unknown> }>();
 
-    /** Tras crear/editar gastos o presupuestos, para que el siguiente cálculo sea fresco. */
+    /** Tras crear/editar gastos, programados o presupuestos, para que el siguiente cálculo sea fresco. */
     invalidar(): void {
-        this.cachePresupuestos = null;
+        this.cache.clear();
     }
 
     resumenPresupuestos(): Promise<EstadoPresupuesto[]> {
-        if (!this.cachePresupuestos || this.cachePresupuestos.hasta < Date.now()) {
-            const datos = this.calcularPresupuestos();
-            this.cachePresupuestos = { hasta: Date.now() + VIGENCIA_CACHE_MS, datos };
-            datos.catch(() => (this.cachePresupuestos = null));
+        return this.memo('estado-presupuestos', () => this.calcularPresupuestos());
+    }
+
+    /**
+     * Gastos con fecha entre desde y hasta (ambas incluidas). Si el rango cae dentro del historial que ya
+     * usan presupuestos, ritmo y subidas, se filtra de él en vez de pedirlo otra vez.
+     */
+    async gastosPeriodo(desde: Date, hasta: Date): Promise<Gasto[]> {
+        const d = fechaIsoLocal(desde);
+        const h = fechaIsoLocal(hasta);
+        const ventana = ventanaHistorial();
+        if (d >= ventana.desde && h <= ventana.hasta) {
+            const historial = await this.historialGastos();
+            if (historial) return historial.filter((g) => enRango(g.fecha, d, h));
         }
-        return this.cachePresupuestos.datos;
+        return this.memo(`gastos:${d}:${h}`, () => this.pedirGastos(d, h).then((r) => r.items));
     }
 
     async estadoCategoria(categoriaId: string): Promise<EstadoPresupuesto | null> {
@@ -119,10 +131,7 @@ export class PlanificacionService {
     async sugerenciasRecurrentes(): Promise<SugerenciaRecurrente[]> {
         const hoy = new Date();
         const desde = new Date(hoy.getFullYear(), hoy.getMonth() - (MESES_HISTORIAL_RECURRENTES - 1), 1);
-        const [gastos, programados] = await Promise.all([
-            this.gastosEntre(desde, hoy),
-            firstValueFrom(this.gastoProgramadoService.getGastosProgramados(1, LIMITE_FILAS)).then((p) => p.items ?? [])
-        ]);
+        const [gastos, programados] = await Promise.all([this.gastosPeriodo(desde, hoy), this.gastosProgramados()]);
         return detectarGastosRecurrentes(gastos, programados, hoy);
     }
 
@@ -130,21 +139,13 @@ export class PlanificacionService {
     async subidasDePrecio(): Promise<SubidaPrecio[]> {
         const hoy = new Date();
         const desde = new Date(hoy.getFullYear(), hoy.getMonth() - (MESES_HISTORIAL_SUBIDAS - 1), 1);
-        const [gastos, programados] = await Promise.all([
-            this.gastosEntre(desde, hoy),
-            firstValueFrom(this.gastoProgramadoService.getGastosProgramados(1, LIMITE_FILAS)).then((p) => p.items ?? [])
-        ]);
+        const [gastos, programados] = await Promise.all([this.gastosPeriodo(desde, hoy), this.gastosProgramados()]);
         return detectarSubidasPrecio(gastos, programados, hoy);
     }
 
     /** Saldo previsto de cada cuenta en los próximos `dias`, solo con lo programado. */
     async previsionSaldos(dias: number): Promise<ProyeccionCuenta[]> {
-        const [cuentas, gastos, ingresos, traspasos] = await Promise.all([
-            firstValueFrom(this.cuentaService.getCuentas(1, LIMITE_FILAS)).then((p) => p.items ?? []),
-            firstValueFrom(this.gastoProgramadoService.getGastosProgramados(1, LIMITE_FILAS)).then((p) => p.items ?? []),
-            firstValueFrom(this.ingresoProgramadoService.getIngresosProgramados(1, LIMITE_FILAS)).then((p) => p.items ?? []),
-            firstValueFrom(this.traspasoProgramadoService.getTraspasosProgramados(1, LIMITE_FILAS)).then((p) => p.items ?? [])
-        ]);
+        const [cuentas, gastos, ingresos, traspasos] = await Promise.all([this.cuentas(), this.gastosProgramados(), this.ingresosProgramados(), this.traspasosProgramados()]);
         return proyectarSaldos(cuentas, gastos, ingresos, traspasos, dias);
     }
 
@@ -156,7 +157,7 @@ export class PlanificacionService {
         const hoy = new Date();
         const diaHoy = hoy.getDate();
         const desde = new Date(hoy.getFullYear(), hoy.getMonth() - MESES_COMPARACION, 1);
-        const gastos = (await this.gastosEntre(desde, hoy)).filter((g) => !esCategoriaInversion(g.categoriaNombre));
+        const gastos = (await this.gastosPeriodo(desde, hoy)).filter((g) => !esCategoriaInversion(g.categoriaNombre));
 
         const mesDe = (fecha: string) => fecha.slice(0, 7);
         const mesActual = fechaIsoLocal(hoy).slice(0, 7);
@@ -204,10 +205,7 @@ export class PlanificacionService {
     async previsionFinDeMes(): Promise<PrevisionMes> {
         const ahora = new Date();
         const hasta = finDeMes(ahora);
-        const [cuentas, movimientos] = await Promise.all([
-            firstValueFrom(this.cuentaService.getCuentas(1, LIMITE_FILAS)).then((p) => p.items ?? []),
-            this.movimientosProgramados(ahora, hasta)
-        ]);
+        const [cuentas, movimientos] = await Promise.all([this.cuentas(), this.movimientosProgramados(ahora, hasta)]);
 
         const saldoActual = cuentas.reduce((total, c) => total + (c.saldo || 0), 0);
         const suma = (tipo: 'gasto' | 'ingreso', soloConsumo: boolean) =>
@@ -220,10 +218,7 @@ export class PlanificacionService {
 
     private async movimientosProgramados(desde: Date, hasta: Date): Promise<MovimientoPrevisto[]> {
         const ahora = desde;
-        const [gastosProg, ingresosProg] = await Promise.all([
-            firstValueFrom(this.gastoProgramadoService.getGastosProgramados(1, LIMITE_FILAS)).then((p) => p.items ?? []),
-            firstValueFrom(this.ingresoProgramadoService.getIngresosProgramados(1, LIMITE_FILAS)).then((p) => p.items ?? [])
-        ]);
+        const [gastosProg, ingresosProg] = await Promise.all([this.gastosProgramados(), this.ingresosProgramados()]);
 
         const movimientos: MovimientoPrevisto[] = [];
         for (const g of gastosProg.filter((x) => x.activo)) {
@@ -242,8 +237,8 @@ export class PlanificacionService {
     private async calcularPresupuestos(): Promise<EstadoPresupuesto[]> {
         const ahora = new Date();
         const [gastos, presupuestos] = await Promise.all([
-            this.gastosEntre(inicioDeMes(ahora), finDeMes(ahora)),
-            firstValueFrom(this.presupuestoService.getAll()),
+            this.gastosPeriodo(inicioDeMes(ahora), finDeMes(ahora)),
+            this.memo('presupuestos', () => firstValueFrom(this.presupuestoService.getAll())),
             this.bandeja.cargar().catch(() => undefined)
         ]);
 
@@ -295,8 +290,56 @@ export class PlanificacionService {
         return estados.sort((a, b) => orden[a.nivel] - orden[b.nivel] || (b.porcentaje ?? 0) - (a.porcentaje ?? 0) || b.gastado - a.gastado);
     }
 
-    private async gastosEntre(desde: Date, hasta: Date): Promise<Gasto[]> {
-        const respuesta = await firstValueFrom(this.gastoService.getGastosPorPeriodo(fechaIsoLocal(desde), fechaIsoLocal(hasta)));
-        return respuesta.pagina?.items ?? [];
+    // ── Datos de la API, compartidos ──────────────────────────────────────────
+
+    private cuentas() {
+        return this.memo('cuentas', () => firstValueFrom(this.cuentaService.getCuentas(1, LIMITE_FILAS)).then((p) => p.items ?? []));
     }
+
+    private gastosProgramados() {
+        return this.memo('gastos-programados', () => firstValueFrom(this.gastoProgramadoService.getGastosProgramados(1, LIMITE_FILAS)).then((p) => p.items ?? []));
+    }
+
+    private ingresosProgramados() {
+        return this.memo('ingresos-programados', () => firstValueFrom(this.ingresoProgramadoService.getIngresosProgramados(1, LIMITE_FILAS)).then((p) => p.items ?? []));
+    }
+
+    private traspasosProgramados() {
+        return this.memo('traspasos-programados', () => firstValueFrom(this.traspasoProgramadoService.getTraspasosProgramados(1, LIMITE_FILAS)).then((p) => p.items ?? []));
+    }
+
+    /** Gastos de toda la ventana de historial; null si no caben en una página (entonces cada rango se pide aparte). */
+    private historialGastos(): Promise<Gasto[] | null> {
+        const { desde, hasta } = ventanaHistorial();
+        return this.memo(`historial:${desde}:${hasta}`, () => this.pedirGastos(desde, hasta).then((r) => (r.completa ? r.items : null)));
+    }
+
+    private async pedirGastos(desde: string, hasta: string): Promise<{ items: Gasto[]; completa: boolean }> {
+        const pagina = (await firstValueFrom(this.gastoService.getGastosPorPeriodo(desde, hasta))).pagina;
+        const items = pagina?.items ?? [];
+        return { items, completa: items.length >= (pagina?.totalCount ?? items.length) };
+    }
+
+    /** Reutiliza la misma promesa (aunque siga en curso) durante VIGENCIA_CACHE_MS; si falla, se olvida. */
+    private memo<T>(clave: string, cargar: () => Promise<T>): Promise<T> {
+        const actual = this.cache.get(clave);
+        if (actual && actual.hasta > Date.now()) return actual.datos as Promise<T>;
+        const entrada = { hasta: Date.now() + VIGENCIA_CACHE_MS, datos: cargar() };
+        this.cache.set(clave, entrada);
+        entrada.datos.catch(() => {
+            if (this.cache.get(clave) === entrada) this.cache.delete(clave);
+        });
+        return entrada.datos;
+    }
+}
+
+/** Desde el día 1 del mes más antiguo que usa algún cálculo hasta fin del mes actual. */
+function ventanaHistorial(hoy = new Date()): { desde: string; hasta: string } {
+    const meses = Math.max(MESES_HISTORIAL_SUBIDAS, MESES_HISTORIAL_RECURRENTES, MESES_COMPARACION + 1);
+    return { desde: fechaIsoLocal(new Date(hoy.getFullYear(), hoy.getMonth() - (meses - 1), 1)), hasta: fechaIsoLocal(finDeMes(hoy)) };
+}
+
+function enRango(fecha: string, desde: string, hasta: string): boolean {
+    const dia = fecha.slice(0, 10);
+    return dia >= desde && dia <= hasta;
 }

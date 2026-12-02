@@ -174,6 +174,23 @@ export class LayoutService {
         } else {
             document.documentElement.classList.remove('app-dark');
         }
+        this.sincronizarThemeColor(!!_config.darkTheme);
+    }
+
+    /**
+     * La barra de estado del sistema (Android, y Safari en iOS) toma el color de <meta name="theme-color">:
+     * se iguala al fondo de la barra superior para que parezcan una sola pieza, también en modo oscuro.
+     */
+    private sincronizarThemeColor(oscuro: boolean): void {
+        requestAnimationFrame(() => {
+            const topbar = document.querySelector('.layout-topbar');
+            const fondo = topbar ? getComputedStyle(topbar).backgroundColor : '';
+            const color = fondo && fondo !== 'rgba(0, 0, 0, 0)' ? fondo : oscuro ? '#18181b' : '#ffffff';
+            document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => {
+                m.content = color;
+                m.removeAttribute('media'); // el tema lo elige la app, no la preferencia del sistema
+            });
+        });
     }
 
     toggleAmountsVisibility(): void {

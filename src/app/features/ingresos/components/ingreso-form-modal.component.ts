@@ -75,7 +75,14 @@ interface IngresoFormData extends Omit<Partial<Ingreso>, 'fecha'> {
             <!-- Factura o justificante (foto o PDF): se sube al guardar el ingreso. -->
             <div class="flex flex-wrap items-center gap-2 p-3 mb-2 border-round surface-card border-1 surface-border">
                 <input #facturaArchivo type="file" accept="image/*,application/pdf" class="hidden" (change)="elegirFactura($event)" (cancel)="$event.stopPropagation()" />
-                <p-button [label]="facturaExistente() ? 'Cambiar factura' : 'Adjuntar factura'" icon="pi pi-paperclip" severity="secondary" [outlined]="true" size="small" (onClick)="facturaArchivo.click()" />
+                @if (esTactil) {
+                    <!-- En el móvil, la foto de la factura abre directamente la cámara trasera. -->
+                    <input #facturaCamara type="file" accept="image/*" capture="environment" class="hidden" (change)="elegirFactura($event)" (cancel)="$event.stopPropagation()" />
+                    <p-button [label]="facturaExistente() ? 'Cambiar factura' : 'Foto de la factura'" icon="pi pi-camera" severity="secondary" [outlined]="true" size="small" (onClick)="facturaCamara.click()" />
+                    <p-button icon="pi pi-paperclip" severity="secondary" [text]="true" [rounded]="true" size="small" ariaLabel="Elegir foto o PDF de la galería" (onClick)="facturaArchivo.click()" />
+                } @else {
+                    <p-button [label]="facturaExistente() ? 'Cambiar factura' : 'Adjuntar factura'" icon="pi pi-paperclip" severity="secondary" [outlined]="true" size="small" (onClick)="facturaArchivo.click()" />
+                }
                 <span class="text-sm flex-1" [class.text-500]="!facturaNombre()" [class.text-green-600]="facturaNombre()" aria-live="polite">
                     @if (facturaNombre(); as n) {
                         «{{ n }}» se adjuntará al guardar.
@@ -387,6 +394,7 @@ interface IngresoFormData extends Omit<Partial<Ingreso>, 'fecha'> {
     ]
 })
 export class IngresoFormModalComponent {
+    readonly esTactil = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     private messageService = inject(MessageService);
     #confirmationService = inject(ConfirmationService);
     private conceptoStore = inject(ConceptoStore);

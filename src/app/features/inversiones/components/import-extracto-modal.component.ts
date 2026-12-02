@@ -4,7 +4,7 @@ import { DrawerModule } from 'primeng/drawer';
 import { ButtonModule } from 'primeng/button';
 import { TagModule } from 'primeng/tag';
 import { TableModule } from 'primeng/table';
-import { ProgressSpinnerModule } from 'primeng/progressspinner';
+import { ImportProgressComponent } from '@/shared/components/import-progress.component';
 import { TooltipModule } from 'primeng/tooltip';
 
 import { BrokerFormat, ImportarExtractoResult } from '@/core/models/inversion.model';
@@ -104,7 +104,7 @@ type ImportStep = 'select' | 'importing' | 'result';
         ButtonModule,
         TagModule,
         TableModule,
-        ProgressSpinnerModule,
+        ImportProgressComponent,
         TooltipModule
     ],
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -147,9 +147,12 @@ type ImportStep = 'select' | 'importing' | 'result';
             position="right"
             styleClass="!w-full md:!w-[700px]"
             [blockScroll]="true"
+            [closable]="step() !== 'importing'"
+            [closeOnEscape]="step() !== 'importing'"
+            [dismissible]="step() !== 'importing'"
         >
             <ng-template #header>
-                <div class="flex align-items-center gap-3">
+                <div class="flex items-center gap-3">
                     <i class="pi pi-upload text-primary text-xl"></i>
                     <span class="font-bold text-xl">Importar extracto de bróker</span>
                 </div>
@@ -171,7 +174,7 @@ type ImportStep = 'select' | 'importing' | 'result';
                                     [class.selected]="selectedFormat() === fmt.value"
                                     (click)="selectFormat(fmt.value)"
                                 >
-                                    <div class="flex align-items-center gap-2 mb-1">
+                                    <div class="flex items-center gap-2 mb-1">
                                         <i [class]="fmt.icon" [style.color]="fmt.color" class="text-base"></i>
                                         <span class="font-semibold text-sm">{{ fmt.label }}</span>
                                     </div>
@@ -247,7 +250,7 @@ type ImportStep = 'select' | 'importing' | 'result';
                     </div>
 
                     @if (fileError()) {
-                        <div class="flex align-items-center gap-2 text-red-500 text-sm">
+                        <div class="flex items-center gap-2 text-red-500 text-sm">
                             <i class="pi pi-exclamation-circle"></i>
                             {{ fileError() }}
                         </div>
@@ -258,14 +261,12 @@ type ImportStep = 'select' | 'importing' | 'result';
 
             <!-- ── Step 2: importing ─────────────────────────────────── -->
             @if (step() === 'importing') {
-                <div class="flex flex-col align-items-center justify-center gap-4 py-16">
-                    <p-progressspinner strokeWidth="4" styleClass="w-16 h-16" />
-                    <p class="font-semibold text-xl m-0">Procesando el extracto...</p>
-                    <p class="text-500 m-0 text-sm text-center max-w-sm">
-                        El servidor está analizando tu archivo y creando las posiciones.<br>
-                        Esto puede tardar unos segundos.
-                    </p>
-                </div>
+                <app-import-progress
+                    titulo="Importando tu extracto"
+                    [archivos]="selectedFile() ? [selectedFile()!.name] : []"
+                    [fases]="fasesImportacion()"
+                    nota="Puede tardar unos segundos. No cierres esta ventana."
+                />
             }
 
             <!-- ── Step 3: result ────────────────────────────────────── -->
@@ -299,7 +300,7 @@ type ImportStep = 'select' | 'importing' | 'result';
                     }
 
                     @if (importResult()!.importadas === 0 && importResult()!.duplicadas > 0 && importResult()!.errores.length === 0) {
-                        <div class="surface-50 border-round p-3 flex gap-3 align-items-center">
+                        <div class="surface-50 border-round p-3 flex gap-3 items-center">
                             <i class="pi pi-info-circle text-orange-400 text-xl"></i>
                             <span class="text-700 text-sm">Todas las posiciones del archivo ya existían — no se importó ninguna nueva.</span>
                         </div>
@@ -417,6 +418,13 @@ export class ImportExtractoModalComponent {
     });
 
     isPdf = computed(() => this.selectedFormatConfig()?.fileType === 'pdf');
+
+    fasesImportacion = computed(() => [
+        this.isPdf() ? 'Leyendo la factura' : 'Leyendo el archivo',
+        'Detectando posiciones',
+        'Descartando duplicadas',
+        'Creando posiciones'
+    ]);
 
     fileAccept = computed(() => this.isPdf() ? '.pdf,application/pdf' : '.csv,text/csv');
 

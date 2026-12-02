@@ -1,3 +1,5 @@
+import { SwipeEliminarDirective } from '@/shared/directives/swipe-eliminar.directive';
+import { alArrastrarParaRecargar } from '@/layout/service/pull-to-refresh.service';
 import { Component, inject, ChangeDetectionStrategy, signal, computed, effect, ViewChild, OnDestroy, HostListener } from '@angular/core';
 import { ConvertirTraspasoComponent, MovimientoATraspaso } from '@/shared/components/convertir-traspaso.component';
 import { BandejaBancoService } from '@/core/services/bandeja-banco.service';
@@ -47,7 +49,7 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
 @Component({
     selector: 'app-gastos-list-page',
     standalone: true,
-    imports: [EmptyStateComponent, ConvertirTraspasoComponent,
+    imports: [SwipeEliminarDirective, EmptyStateComponent, ConvertirTraspasoComponent,
         CommonModule,
         FormsModule,
         ButtonModule,
@@ -391,7 +393,7 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
                     </ng-template>
 
                     <ng-template #tarjetaGasto let-gasto>
-                        <div class="kash-list-item" role="button" tabindex="0" (click)="editGasto(gasto)" (keydown.enter)="editGasto(gasto)">
+                        <div class="kash-list-item" role="button" tabindex="0" (click)="editGasto(gasto)" (keydown.enter)="editGasto(gasto)" (kashSwipeEliminar)="deleteGasto(gasto)">
                             <div class="kash-list-icon kash-list-icon-gasto"><i class="pi pi-arrow-up-right"></i></div>
                             <div class="flex-1 min-w-0">
                                 <div class="font-semibold text-900 truncate">{{ gasto.conceptoNombre }} @if (bandeja.confirmados().has(gasto.id)) { <i class="pi pi-verified text-green-600 text-sm" pTooltip="Confirmado por el banco" aria-label="Confirmado por el banco"></i> }</div>
@@ -437,6 +439,9 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
     `
 })
 export class GastosListPage extends BasePageComponent implements OnDestroy {
+    /** Móvil (app instalada): tirar hacia abajo desde arriba recarga la lista. */
+    private readonly recargaTactil = alArrastrarParaRecargar(() => this.refreshTable());
+
     gastosStore = inject(GastosStore);
     readonly bandeja = inject(BandejaBancoService);
     private readonly cargaBandeja = this.bandeja.cargar();

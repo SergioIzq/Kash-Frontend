@@ -6,6 +6,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 
 // Asegúrate de que las rutas a tus modelos/servicios sean correctas
 import { AuthService } from '@/core/services/api/auth.service';
+import { limpiarCacheDatos } from '@/shared/utils/limpiar-cache-datos';
 import { LoginCredentials, Usuario } from '../models';
 import { ErrorResponse } from '../models/error-response.model';
 
@@ -180,6 +181,8 @@ export const AuthStore = signalStore(
                 console.warn('Logout falló en backend, limpiando localmente', err);
             } finally {
                 authService.clearUser();
+                // Los datos guardados para usar la app sin conexión son de este usuario.
+                await limpiarCacheDatos();
                 patchState(store, {
                     user: null,
                     isAuthenticated: false,
