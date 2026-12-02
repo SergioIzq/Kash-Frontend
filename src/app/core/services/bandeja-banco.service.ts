@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { BancaService, ConexionBancaria, MovimientoBancoPendiente, MovimientoBancoResumen } from '@/core/services/api/banca.service';
-import { fechaIsoLocal } from '@/shared/utils/prevision.util';
+import { esCategoriaInversion, fechaIsoLocal } from '@/shared/utils/prevision.util';
 
 const VIGENCIA_MS = 60_000;
 
@@ -33,8 +33,8 @@ export class BandejaBancoService {
     readonly confirmados = signal<Set<string>>(new Set());
 
     readonly porRevisar = computed(() => this.pendientes().length);
-    /** Lo que ya cuenta en los números: sin posibles duplicados ni traspasos entre tus cuentas. */
-    readonly provisionales = computed(() => this.pendientes().filter((p) => !p.esDuplicado && !p.traspasoConId));
+    /** Lo que ya cuenta en los números: sin posibles duplicados ni (probables) traspasos entre tus cuentas. */
+    readonly provisionales = computed(() => this.pendientes().filter((p) => !p.esDuplicado && !p.traspasoConId && !p.traspasoCuentaId));
 
     private carga: Promise<void> | null = null;
     private vigenteHasta = 0;
@@ -54,6 +54,8 @@ export class BandejaBancoService {
         for (const p of this.provisionales()) {
             const dia = p.fecha.slice(0, 10);
             if (dia < d || dia > h) continue;
+            // Comprar o vender inversiones mueve dinero entre cuenta y cartera: no es gasto ni ingreso (como en el dashboard).
+            if (esCategoriaInversion(p.categoriaNombre)) continue;
             totales.n++;
             if (p.tipo === 'ingreso') {
                 totales.ingresos += p.importe;

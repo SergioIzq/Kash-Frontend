@@ -83,6 +83,8 @@ export interface ImportarMovimientosResult {
     /** IDs creados, para poder deshacer la importación (ausentes con backends antiguos). */
     gastoIds?: string[] | null;
     ingresoIds?: string[] | null;
+    /** Reglas que Kash ha creado solo ("AMAZON → Compras") al ver el mismo comercio clasificado igual varias veces. */
+    reglasCreadas?: string[] | null;
 }
 
 /** Valores por defecto sensatos para el formulario de importación. */

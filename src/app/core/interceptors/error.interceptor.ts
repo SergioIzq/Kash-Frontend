@@ -93,6 +93,15 @@ function extractErrorData(httpError: HttpErrorResponse): { title: string, messag
         };
     }
 
+    // CASO 2b: ProblemDetails de .NET (p. ej. una regla de dominio que se lanza como excepción):
+    // el motivo útil va en "detail"; sin esto se veía el genérico "Los datos enviados son incorrectos".
+    if (typeof httpError.error?.detail === 'string' && httpError.error.detail.trim()) {
+        return {
+            title: httpError.error.title || 'Petición Inválida',
+            message: httpError.error.detail
+        };
+    }
+
     // CASO 3: Si el error es un string (a veces HttpClient lo parsea así)
     if (typeof httpError.error === 'string') {
         try {

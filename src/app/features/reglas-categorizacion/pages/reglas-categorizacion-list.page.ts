@@ -22,6 +22,9 @@ import { HttpErrorLike } from '@/core/models/error-response.model';
 import { ReglaCategorizacionFormModalComponent } from '../components/regla-categorizacion-form-modal.component';
 import { BasePageComponent, BasePageTemplateComponent, ListLazyLoadEvent } from '@sergioizq/ngx-crud-ui';
 import { LayoutService } from '@/layout/service/layout.service';
+import { BancaService, SugerenciaRegla } from '@/core/services/api/banca.service';
+import { ReglaCategorizacionService } from '@/core/services/api/regla-categorizacion.service';
+import { firstValueFrom } from 'rxjs';
 
 @Component({
     selector: 'app-reglas-categorizacion-list',
@@ -79,10 +82,32 @@ import { LayoutService } from '@/layout/service/layout.service';
                     </p-toolbar>
 
                     <p class="text-500 mt-0 mb-4 text-sm">
-                        Estas reglas se aplican automáticamente al previsualizar un extracto bancario: si la descripción de un
-                        movimiento contiene el patrón, se propone la categoría/concepto/proveedor indicados en vez de "Sin clasificar".
-                        Se evalúan por orden de prioridad (menor número primero) y gana la primera que coincide.
+                        Estas reglas se aplican automáticamente a los movimientos del banco y al previsualizar un extracto: si la
+                        descripción de un movimiento contiene el patrón, se propone la categoría/concepto/proveedor indicados en vez de
+                        "Sin clasificar". Se evalúan por orden de prioridad (menor número primero) y gana la primera que coincide.
                     </p>
+
+                    @if (sugerencias().length) {
+                        <div class="surface-50 border-round-lg p-3 mb-4 border surface-border">
+                            <div class="flex flex-wrap items-center gap-2 mb-2">
+                                <i class="pi pi-sparkles text-primary"></i>
+                                <span class="font-semibold flex-1">Kash te sugiere {{ sugerencias().length }} regla(s)</span>
+                                <p-button label="Crear todas" icon="pi pi-check" size="small" [loading]="creandoSugerencias()" (onClick)="crearSugerencias(sugerencias())" />
+                            </div>
+                            <small class="text-500 block mb-2">Comercios que has clasificado siempre igual y que aún no tienen regla.</small>
+                            @for (s of sugerencias(); track s.patron + s.tipo) {
+                                <div class="flex flex-wrap items-center gap-2 py-2 border-bottom-1 surface-border text-sm">
+                                    <span class="flex-1 min-w-0">
+                                        <strong>{{ s.patron }}</strong> → {{ s.categoriaNombre }} / {{ s.conceptoNombre }}
+                                        <span class="text-500">· {{ s.tipo }} · {{ s.veces }} veces</span>
+                                        <span class="text-500 text-xs block truncate" [title]="s.ejemplo">Ej.: {{ s.ejemplo }}</span>
+                                    </span>
+                                    <p-button label="Crear" size="small" [outlined]="true" [disabled]="creandoSugerencias()" (onClick)="crearSugerencias([s])" />
+                                    <p-button label="Ignorar" size="small" [text]="true" severity="secondary" (onClick)="ignorarSugerencia(s)" />
+                                </div>
+                            }
+                        </div>
+                    }
 
                     @if (!layout.isMobileView()) {
                     <p-table
@@ -272,8 +297,14 @@ export class ReglasCategorizacionListPage extends BasePageComponent {
     sortColumn = signal('prioridad');
     sortOrder = signal('asc');
 
+    private readonly banca = inject(BancaService);
+    private readonly reglaService = inject(ReglaCategorizacionService);
+    sugerencias = signal<SugerenciaRegla[]>([]);
+    creandoSugerencias = signal(false);
+
     constructor() {
         super();
+        this.cargarSugerencias();
 
         this.searchSubject.pipe(debounceTime(500), distinctUntilChanged()).subscribe((value) => {
             this.searchTerm.set(value);
@@ -300,6 +331,55 @@ export class ReglasCategorizacionListPage extends BasePageComponent {
 
     onSearchChange(event: Event): void {
         this.searchSubject.next((event.target as HTMLInputElement).value);
+    }
+
+    /** Sugerencias del banco, sin las que el usuario ya ignoró en este navegador. */
+    private async cargarSugerencias(): Promise<void> {
+        const ignoradas = leerIgnoradas();
+        const lista = await this.banca.sugerenciasReglas().catch(() => [] as SugerenciaRegla[]);
+        this.sugerencias.set(lista.filter((s) => !ignoradas.has(claveSugerencia(s))));
+    }
+
+    async crearSugerencias(lista: SugerenciaRegla[]): Promise<void> {
+        this.creandoSugerencias.set(true);
+        let creadas = 0;
+        try {
+            for (const s of lista) {
+                try {
+                    await firstValueFrom(
+                        this.reglaService.create({
+                            patron: s.patron,
+                            tipo: s.tipo,
+                            categoriaNombre: s.categoriaNombre,
+                            conceptoNombre: s.conceptoNombre,
+                            proveedorNombre: s.proveedorNombre,
+                            formaPagoNombre: null,
+                            prioridad: 0,
+                            activo: true
+                        })
+                    );
+                    creadas++;
+                } catch {
+                    // El interceptor HTTP ya muestra el error; se sigue con las demás.
+                }
+            }
+            await this.cargarSugerencias();
+            this.reload();
+        } finally {
+            this.creandoSugerencias.set(false);
+        }
+        if (creadas) this.messageService.add({ severity: 'success', summary: 'Reglas', detail: `${creadas} regla(s) creada(s).` });
+    }
+
+    ignorarSugerencia(s: SugerenciaRegla): void {
+        const ignoradas = leerIgnoradas();
+        ignoradas.add(claveSugerencia(s));
+        try {
+            localStorage.setItem(CLAVE_IGNORADAS, JSON.stringify([...ignoradas]));
+        } catch {
+            // Sin almacenamiento: se oculta solo en esta visita.
+        }
+        this.sugerencias.update((l) => l.filter((x) => x !== s));
     }
 
     private reload(): void {
@@ -381,5 +461,19 @@ export class ReglasCategorizacionListPage extends BasePageComponent {
                 rejectLabel: 'Cancelar'
             }
         );
+    }
+}
+
+const CLAVE_IGNORADAS = 'kash.sugerenciasReglas.ignoradas';
+
+function claveSugerencia(s: SugerenciaRegla): string {
+    return `${s.tipo}|${s.patron.toLowerCase()}`;
+}
+
+function leerIgnoradas(): Set<string> {
+    try {
+        return new Set<string>(JSON.parse(localStorage.getItem(CLAVE_IGNORADAS) ?? '[]'));
+    } catch {
+        return new Set();
     }
 }
