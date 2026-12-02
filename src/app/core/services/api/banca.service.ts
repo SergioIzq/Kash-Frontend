@@ -78,6 +78,24 @@ export interface MovimientoBancoPendiente extends MovimientoPreview {
     traspasoConId?: string | null;
     /** El banco aún no lo ha contabilizado: puede cambiar de importe o desaparecer. */
     provisional?: boolean;
+    /** Texto estable para crear una regla ("MERCADONA"); agrupa la bandeja por comercio. */
+    patronSugerido?: string | null;
+    /** Comercio o persona que manda el banco. */
+    contraparte?: string | null;
+    /** Otra cuenta tuya que menciona la descripción: probablemente un traspaso a o desde ella. */
+    traspasoCuentaId?: string | null;
+    traspasoCuentaNombre?: string | null;
+}
+
+/** Regla que Kash propone porque ese comercio se ha clasificado siempre igual. */
+export interface SugerenciaRegla {
+    patron: string;
+    tipo: 'gasto' | 'ingreso';
+    categoriaNombre: string;
+    conceptoNombre: string;
+    proveedorNombre: string | null;
+    veces: number;
+    ejemplo: string;
 }
 
 export interface MovimientoBancoConfirmar extends MovimientoConfirmar {
@@ -169,6 +187,21 @@ export class BancaService {
     /** Borra lo creado automáticamente y lo devuelve a la bandeja (ya no se aceptará solo). */
     deshacerAutomatico(id: string): Promise<unknown> {
         return firstValueFrom(this.http.post(`${this.api}/pendientes/${id}/deshacer-automatico`, {}));
+    }
+
+    /** Acepta un pendiente suelto como traspaso con otra cuenta tuya (p. ej. una sin banco vinculado). */
+    traspasoUnLado(id: string, cuentaKashId: string, otroLadoIncluido: boolean): Promise<string> {
+        return this.valor(this.http.post<Result<string>>(`${this.api}/pendientes/${id}/traspaso`, { cuentaKashId, otroLadoIncluido }));
+    }
+
+    /** Convierte en traspaso un gasto o ingreso ya creado. */
+    convertirEnTraspaso(tipo: 'gasto' | 'ingreso', movimientoId: string, cuentaKashId: string, otroLadoIncluido: boolean): Promise<string> {
+        return this.valor(this.http.post<Result<string>>(`${this.api}/convertir-en-traspaso`, { tipo, movimientoId, cuentaKashId, otroLadoIncluido }));
+    }
+
+    /** Comercios clasificados siempre igual que aún no tienen regla. */
+    sugerenciasReglas(): Promise<SugerenciaRegla[]> {
+        return this.valor(this.http.get<Result<SugerenciaRegla[]>>(`${this.api}/sugerencias-reglas`));
     }
 
     /** Ids de gastos, ingresos y traspasos que el banco ha confirmado. */

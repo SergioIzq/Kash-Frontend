@@ -1098,8 +1098,9 @@ export class ImportarMovimientosPage {
                 })
             );
 
-            const p = normalizar(patron);
-            const coincidentes = this.reviewRows.filter((r) => r !== fila && r.tipo === fila.tipo && normalizar(r.descripcion).includes(p));
+            // Igual que el backend: varias palabras separadas por coma, basta con que coincida una.
+            const ps = patron.split(',').map((x) => normalizar(x.trim())).filter(Boolean);
+            const coincidentes = this.reviewRows.filter((r) => r !== fila && r.tipo === fila.tipo && ps.some((p) => normalizar(r.descripcion).includes(p)));
             for (const r of coincidentes) {
                 r.categoriaNombre = fila.categoriaNombre;
                 r.conceptoNombre = fila.conceptoNombre;

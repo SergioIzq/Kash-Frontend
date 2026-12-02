@@ -75,6 +75,13 @@ Mueven dinero entre dos cuentas tuyas (p. ej. de la nómina a la de ahorro). Res
 - Los cargos que el banco aún no ha contabilizado llegan marcados como *Pendiente en el banco* y se sustituyen solos cuando se contabilizan.
 - Un objetivo de ahorro puede ligarse a una cuenta: su progreso es el saldo de esa cuenta.
 
+**Reglas con el banco conectado.** En *Nuevos del banco* los movimientos llegan agrupados por comercio: clasifica el grupo una vez y se aplica a todos. Para no tener que buscar:
+- Los chips de cada fila son tus categorías más usadas; al elegir una se rellena el concepto que más usas con ella.
+- El comercio que manda el banco se pone como proveedor, y si el banco indica el tipo de comercio (supermercado, restaurante…) se propone la categoría que ya tengas con ese nombre.
+- **Crear regla** en una fila o grupo propone ya el texto estable ("MERCADONA", sin números de tarjeta) y la aplica al momento al resto de la bandeja.
+- Si cambias a mano cómo viene clasificado un comercio, Kash te ofrece crear la regla; y si lo clasificas igual dos veces, la crea solo y te avisa.
+- En *Reglas de categorización* verás las reglas que Kash te sugiere por lo que ya has clasificado; puedes crearlas todas de una vez o ignorarlas.
+
 > **Para cargar un año:** importa primero un solo mes y crea reglas para todo lo que se repite. Después importa el resto del año: casi todo saldrá categorizado y solo tendrás que revisar lo que quede sin categoría.
 
 ## 5. Automatizar lo que se repite

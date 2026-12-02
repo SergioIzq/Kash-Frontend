@@ -1,4 +1,5 @@
 import { Component, inject, ChangeDetectionStrategy, signal, computed, effect, ViewChild, OnDestroy, HostListener } from '@angular/core';
+import { ConvertirTraspasoComponent, MovimientoATraspaso } from '@/shared/components/convertir-traspaso.component';
 import { BandejaBancoService } from '@/core/services/bandeja-banco.service';
 import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { CommonModule } from '@angular/common';
@@ -44,7 +45,7 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
 @Component({
     selector: 'app-ingresos-list-page',
     standalone: true,
-    imports: [EmptyStateComponent,
+    imports: [EmptyStateComponent, ConvertirTraspasoComponent,
         CommonModule,
         FormsModule,
         ButtonModule,
@@ -370,6 +371,7 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
                             <div class="kash-row-actions">
                                 <p-button icon="pi pi-pencil" severity="secondary" [text]="true" [rounded]="true" ariaLabel="Editar" pTooltip="Editar" tooltipPosition="top" (click)="$event.stopPropagation(); editIngreso(ingreso)" />
                                 <p-button icon="pi pi-copy" severity="secondary" [text]="true" [rounded]="true" ariaLabel="Duplicar con fecha de hoy" pTooltip="Duplicar con fecha de hoy" tooltipPosition="top" (click)="$event.stopPropagation(); duplicarIngreso(ingreso)" />
+                                <p-button icon="pi pi-arrow-right-arrow-left" severity="secondary" [text]="true" [rounded]="true" ariaLabel="Es un traspaso" pTooltip="Es un traspaso entre tus cuentas (no cuenta como ingreso)" tooltipPosition="top" (click)="$event.stopPropagation(); abrirTraspaso(ingreso)" />
                                 <p-button icon="pi pi-trash" severity="danger" [text]="true" [rounded]="true" ariaLabel="Eliminar" pTooltip="Eliminar" tooltipPosition="top" (click)="$event.stopPropagation(); deleteIngreso(ingreso)" />
                             </div>
                         </td>
@@ -411,6 +413,7 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
                     <app-exportar-excel-dialog tipo="ingreso" [visible]="exportarDialogVisible()" (visibleChange)="exportarDialogVisible.set($event)" [searchTermActual]="searchTerm()" [exportando]="exportandoExcel()" (exportar)="onExportarExcel($event)" />
                 </div>
             </div>
+            <app-convertir-traspaso [(visible)]="traspasoVisible" [movimiento]="traspasoMovimiento()" (hecho)="traspasoHecho()" />
         </ngxc-base-page-template>
     `
 })
@@ -521,9 +524,31 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
     /** Menú de acciones de las tarjetas móviles (un único menú compartido). */
     @ViewChild('menuAcciones') private menuAcciones?: Menu;
     private ingresoMenu?: Ingreso;
+    traspasoVisible = signal(false);
+    traspasoMovimiento = signal<MovimientoATraspaso | null>(null);
+
+    /** La nómina que pasas a otra cuenta, etc.: deja de contar como ingreso y pasa a ser un traspaso. */
+    abrirTraspaso(m: Ingreso): void {
+        this.traspasoMovimiento.set({
+            origen: 'movimiento',
+            id: m.id,
+            tipo: 'ingreso',
+            descripcion: m.conceptoNombre || m.descripcion || '',
+            importe: m.importe,
+            cuentaNombre: m.cuentaNombre ?? ''
+        });
+        this.traspasoVisible.set(true);
+    }
+
+    traspasoHecho(): void {
+        this.reloadIngresos();
+        void this.bandeja.cargar(true);
+    }
+
     readonly accionesMenu: MenuItem[] = [
         { label: 'Editar', icon: 'pi pi-pencil', command: () => this.ingresoMenu && this.editIngreso(this.ingresoMenu) },
         { label: 'Duplicar con fecha de hoy', icon: 'pi pi-copy', command: () => this.ingresoMenu && this.duplicarIngreso(this.ingresoMenu) },
+        { label: 'Es un traspaso', icon: 'pi pi-arrow-right-arrow-left', command: () => this.ingresoMenu && this.abrirTraspaso(this.ingresoMenu) },
         { separator: true },
         { label: 'Eliminar', icon: 'pi pi-trash', styleClass: 'kash-menu-danger', command: () => this.ingresoMenu && this.deleteIngreso(this.ingresoMenu) }
     ];
