@@ -8,6 +8,7 @@ import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { ConfirmationService } from 'primeng/api';
 import { Persona } from '@/core/models/persona.model';
 import { PersonaStore } from '@/features/personas/store/persona.store';
+import { AvisoService } from '@/core/services/aviso.service';
 
 @Component({
     selector: 'app-persona-create-modal',
@@ -40,6 +41,7 @@ import { PersonaStore } from '@/features/personas/store/persona.store';
 export class PersonaCreateModalComponent {
     private personaStore = inject(PersonaStore);
     private confirmationService = inject(ConfirmationService);
+    private readonly avisos = inject(AvisoService);
 
     // Inputs/Outputs
     visible = input<boolean>(false);
@@ -70,7 +72,7 @@ export class PersonaCreateModalComponent {
             return;
         }
 
-        this.confirmationService.confirm({
+        this.avisos.confirmar({
             message: `¿Está seguro que desea crear la persona "${this.nombre.trim()}"?`,
             header: 'Confirmar Creación',
             icon: 'pi pi-exclamation-triangle',
@@ -79,7 +81,7 @@ export class PersonaCreateModalComponent {
             accept: () => {
                 this.confirmedCreate();
             }
-        });
+        }, this.confirmationService);
     }
 
     private confirmedCreate() {

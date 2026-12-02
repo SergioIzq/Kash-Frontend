@@ -1,45 +1,36 @@
 import { computed, inject, effect } from '@angular/core';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withState } from '@ngrx/signals';
-import { rxMethod } from '@ngrx/signals/rxjs-interop';
-import { pipe, switchMap, tap } from 'rxjs';
-import { tapResponse } from '@ngrx/operators';
+import { Subscription } from 'rxjs';
 import { DashboardService } from '../../../core/services/api/dashboard.service';
-import { DashboardResumen, HistoricoMensual } from '../../../core/models/dashboard.model';
+import { DashboardCompleto, DashboardResumen } from '../../../core/models/dashboard.model';
 import { GastosStore } from '../../gastos/stores/gastos.store';
 import { IngresosStore } from '../../ingresos/stores/ingresos.store';
 import { HttpErrorLike } from '../../../core/models/error-response.model';
+import { fechaIsoLocal } from '@/shared/utils/prevision.util';
 
 interface DashboardState {
+    /** Respuesta de /dashboard/completo: resumen + planificación en una sola petición. */
+    completo: DashboardCompleto | null;
     resumen: DashboardResumen | null;
-    historico: HistoricoMensual[];
     loading: boolean;
     error: string | null;
     lastUpdated: number | null;
     autoRefreshEnabled: boolean;
-    filtros: {
-        fechaInicio?: string;
-        fechaFin?: string;
-        cuentaId?: string;
-        categoriaId?: string;
-    };
 }
 
 const initialState: DashboardState = {
+    completo: null,
     resumen: null,
-    historico: [],
     loading: false,
     error: null,
     lastUpdated: null,
-    autoRefreshEnabled: true,
-    filtros: {}
+    autoRefreshEnabled: true
 };
 
 /**
- * Signal Store para el Dashboard
- * Agrega datos de gastos e ingresos en un resumen financiero completo
- * Optimizado para cálculos reactivos y caché
+ * Signal Store para el Dashboard: todo sale de GET /dashboard/completo (el backend agrega
+ * resumen, programados, ritmo, presupuestos, objetivos y gasto por categoría).
  */
-
 export const DashboardStore = signalStore(
     { providedIn: 'root' },
     withState(initialState),
@@ -62,114 +53,47 @@ export const DashboardStore = signalStore(
         presupuestoAnual: computed(() => store.resumen()?.presupuestoAnual ?? []),
         hasData: computed(() => store.resumen() !== null)
     })),
-    
     withComputed((store) => ({
         isSyncing: computed(() => store.loading() && store.hasData())
     })),
-    withMethods((store, dashboardService = inject(DashboardService)) => ({
-        loadResumen: rxMethod<void>(
-            pipe(
-                tap(() => patchState(store, { loading: true, error: null })),
-                switchMap(() =>
-                    dashboardService.getResumen(store.filtros()).pipe(
-                        tapResponse({
-                            next: (resumen) => {
-                                patchState(store, { 
-                                    resumen, 
-                                    loading: false,
-                                    lastUpdated: Date.now()
-                                });
-                            },
-                            error: (error: HttpErrorLike) => {
-                                patchState(store, { 
-                                    loading: false, 
-                                    error: error?.message || 'Error al cargar el resumen' 
-                                });
-                            }
-                        })
-                    )
-                )
-            )
-        ),
-        
-        refresh(bypassCache: boolean = true) {
-            patchState(store, { loading: true, error: null });
-            
-            const subscription = dashboardService.getResumen(store.filtros(), bypassCache).subscribe({
-                next: (resumen) => {
-                    patchState(store, { 
-                        resumen, 
-                        loading: false,
-                        lastUpdated: Date.now()
-                    });
-                },
-                error: (error: HttpErrorLike) => {
-                    console.error("Error al cargar resumen:", error);
-                    patchState(store, { 
-                        loading: false, 
-                        error: error?.message || 'Error al cargar el resumen' 
-                    });
-                }
-            });
-            
-            return subscription;
-        },
-        
-        setFiltros(filtros: DashboardState['filtros']) {
-            patchState(store, { filtros, loading: true, error: null });
-            dashboardService.getResumen(filtros).subscribe({
-                next: (resumen) => {
-                    patchState(store, { 
-                        resumen, 
-                        loading: false,
-                        lastUpdated: Date.now()
-                    });
-                },
-                error: (error: HttpErrorLike) => {
-                    patchState(store, { 
-                        loading: false, 
-                        error: error?.message || 'Error al cargar el resumen' 
-                    });
-                }
-            });
-        },
-        
-        toggleAutoRefresh(enabled: boolean) {
-            patchState(store, { autoRefreshEnabled: enabled });
-        },
-        
-        clearError() {
-            patchState(store, { error: null });
-        }
-    })),
+    withMethods((store, dashboardService = inject(DashboardService)) => {
+        let enCurso: Subscription | null = null;
+        return {
+            refresh(): Subscription {
+                // Solo cuenta la última petición: si llega otra, la anterior se cancela.
+                enCurso?.unsubscribe();
+                patchState(store, { loading: true, error: null });
+                enCurso = dashboardService.getCompleto(fechaIsoLocal(new Date())).subscribe({
+                    next: (completo) => patchState(store, { completo, resumen: completo.resumen, loading: false, lastUpdated: Date.now() }),
+                    error: (error: HttpErrorLike) => {
+                        console.error('Error al cargar el dashboard:', error);
+                        patchState(store, { loading: false, error: error?.message || 'Error al cargar el resumen' });
+                    }
+                });
+                return enCurso;
+            },
+
+            toggleAutoRefresh(enabled: boolean) {
+                patchState(store, { autoRefreshEnabled: enabled });
+            },
+
+            clearError() {
+                patchState(store, { error: null });
+            }
+        };
+    }),
     withHooks({
         onInit(store) {
-            // Cargar datos iniciales
             store.refresh();
-            
-            // Inyectar stores de Gastos e Ingresos para sincronización automática
+
+            // Al crear/editar gastos o ingresos se recarga (con un pequeño margen para que el backend lo procese).
             const gastosStore = inject(GastosStore);
             const ingresosStore = inject(IngresosStore);
-            
-            // Effect para refrescar dashboard cuando cambian gastos
             effect(() => {
-                const gastosUpdated = gastosStore.lastUpdated();
-                const autoRefresh = store.autoRefreshEnabled();
-                
-                if (gastosUpdated && autoRefresh) {
-                    // Pequeño delay para permitir que el backend procese
-                    setTimeout(() => store.refresh(true), 100);
-                }
+                if (gastosStore.lastUpdated() && store.autoRefreshEnabled()) setTimeout(() => store.refresh(), 100);
             });
-            
-            // Effect para refrescar dashboard cuando cambian ingresos
             effect(() => {
-                const ingresosUpdated = ingresosStore.lastUpdated();
-                const autoRefresh = store.autoRefreshEnabled();
-                
-                if (ingresosUpdated && autoRefresh) {
-                    setTimeout(() => store.refresh(true), 100);
-                }
+                if (ingresosStore.lastUpdated() && store.autoRefreshEnabled()) setTimeout(() => store.refresh(), 100);
             });
         }
     })

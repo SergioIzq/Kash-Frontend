@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, Injectable, inject, signal } from '
 import { MessageService } from 'primeng/api';
 import { ToastModule } from 'primeng/toast';
 import { ButtonModule } from 'primeng/button';
+import { AccionAviso } from '@/core/services/aviso.service';
 
 const CLAVE = 'deshacer';
 const DURACION_MS = 8000;
@@ -22,7 +23,10 @@ export class DeshacerService {
     ofrecer(texto: string, restaurar: () => Promise<unknown>): void {
         // Un único aviso a la vez: el borrado anterior ya no se puede deshacer desde aquí (sigue en la papelera 30 días).
         this.messages.clear(CLAVE);
-        this.messages.add({ key: CLAVE, severity: 'secondary', summary: texto, life: DURACION_MS, data: { restaurar } satisfies DatosDeshacer });
+        const datos: DatosDeshacer = { restaurar };
+        // `accion` la usa la snackbar móvil (SnackbarComponent); en escritorio la pinta la plantilla de abajo.
+        const accion: AccionAviso = { etiqueta: 'Deshacer', ejecutar: () => this.deshacer(datos), ocupado: this.restaurando };
+        this.messages.add({ key: CLAVE, severity: 'secondary', summary: texto, life: DURACION_MS, data: { ...datos, accion } });
     }
 
     async deshacer(datos: DatosDeshacer): Promise<void> {

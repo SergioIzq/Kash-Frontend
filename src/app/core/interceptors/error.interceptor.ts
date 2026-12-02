@@ -1,6 +1,6 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { MessageService } from 'primeng/api';
+import { AvisoService } from '@/core/services/aviso.service';
 import { catchError, throwError } from 'rxjs';
 
 // Definimos la interfaz de tu Backend para tener intellisense
@@ -15,7 +15,7 @@ interface ApiResult {
 }
 
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
-    const messageService = inject(MessageService);
+    const avisos = inject(AvisoService);
 
     return next(req).pipe(
         catchError((error: HttpErrorResponse) => {
@@ -30,21 +30,14 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
                 return throwError(() => error);
             }
 
-            // Valores por defecto (Fallback)
-            let severity = 'error';
-            
             // 3. Extraemos la data usando nuestra nueva lógica
             const { title, message } = extractErrorData(error);
 
-            // 4. Mostrar Toast (PrimeNG)
-            if (messageService) {
-                messageService.add({
-                    severity: severity,
-                    summary: title,
-                    detail: message,
-                    life: 5000,
-                    icon: getIconByStatus(error.status)
-                });
+            // 4. Avisar (toast en escritorio, snackbar en móvil). Sin red ya lo indica el banner "Sin conexión":
+            //    no se repite un error por cada petición que falla.
+            const sinRed = error.status === 0 && typeof navigator !== 'undefined' && navigator.onLine === false;
+            if (!sinRed) {
+                avisos.error(title, message, { icono: getIconByStatus(error.status) });
             }
 
             console.error('API Error:', error);

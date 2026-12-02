@@ -6,7 +6,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
-import { MessageService, ConfirmationService } from 'primeng/api';
+import { MessageService } from 'primeng/api';
 import { Table, TableModule, TableLazyLoadEvent } from 'primeng/table';
 import { ToolbarModule } from 'primeng/toolbar';
 import { InputIconModule } from 'primeng/inputicon';
@@ -22,6 +22,7 @@ import { LayoutService } from '@/layout/service/layout.service';
 import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
 import { TraspasoProgramadoFormModalComponent } from '../components/traspaso-programado-form-modal.component';
 import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
+import { AvisoService } from '@/core/services/aviso.service';
 
 @Component({
     selector: 'app-traspasos-programados-list-page',
@@ -232,7 +233,7 @@ export class TraspasosProgramadosListPage {
     traspasosStore = inject(TraspasosProgramadosStore);
     protected readonly layout = inject(LayoutService);
     private messageService = inject(MessageService);
-    private confirmationService = inject(ConfirmationService);
+    private readonly avisos = inject(AvisoService);
 
     @ViewChild('dt') dt!: Table;
 
@@ -371,7 +372,7 @@ export class TraspasosProgramadosListPage {
     }
 
     deleteTraspaso(traspaso: TraspasoProgramado) {
-        this.confirmationService.confirm({
+        this.avisos.confirmar({
             message: `¿Está seguro de eliminar el traspaso programado de ${traspaso.cuentaOrigenNombre} a ${traspaso.cuentaDestinoNombre}?`,
             header: 'Confirmar Eliminación',
             icon: 'pi pi-exclamation-triangle',

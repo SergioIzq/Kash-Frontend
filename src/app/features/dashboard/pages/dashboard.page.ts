@@ -9,8 +9,9 @@ import { firstValueFrom } from 'rxjs';
 import { DashboardStore } from '../stores/dashboard.store';
 import { BasePageComponent, BasePageTemplateComponent } from '@sergioizq/ngx-crud-ui';
 import { HideAmountPipe } from '../../../shared/pipes/hide-amount.pipe';
-import { EstadoPresupuesto, MovimientoPrevisto, PlanificacionService, PrevisionMes, ResumenMensual } from '@/core/services/planificacion.service';
-import { ObjetivoAhorro, ObjetivoService } from '@/core/services/api/objetivo.service';
+import { EstadoPresupuesto, MovimientoPrevisto, PlanificacionService, estadosPresupuesto } from '@/core/services/planificacion.service';
+import { DashboardService } from '@/core/services/api/dashboard.service';
+import { GastoCategoriaEtiquetas } from '@/core/models/dashboard.model';
 import { InversionesStore } from '@/features/inversiones/stores/inversiones.store';
 import { MarketDataService } from '@/features/inversiones/services/market-data.service';
 import { LayoutService } from '@/layout/service/layout.service';
@@ -18,9 +19,7 @@ import { FormsModule } from '@angular/forms';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { DatePickerModule } from 'primeng/datepicker';
 import { MultiSelectModule } from 'primeng/multiselect';
-import { Gasto } from '@/core/models';
-import { MovimientoExtra, MovimientoExtraService } from '@/core/services/api/movimiento-extra.service';
-import { esCategoriaInversion, fechaIsoLocal } from '@/shared/utils/prevision.util';
+import { esCategoriaInversion, fechaIsoLocal, finDeMes, inicioDeMes } from '@/shared/utils/prevision.util';
 import { SkeletonModule } from 'primeng/skeleton';
 import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { PanelSkeletonComponent } from '@/shared/components/panel-skeleton.component';
@@ -30,6 +29,9 @@ import { PersonalizarDashboardComponent } from '../components/personalizar-dashb
 type Periodo = 'hoy' | 'semana' | 'mes' | 'custom';
 
 const MAX_FILAS = 5;
+const DIAS_PROXIMOS = 7;
+/** Al volver al dashboard se recarga solo si los datos tienen más de esto. */
+const VIGENCIA_MS = 60_000;
 
 /**
  * Dashboard orientado al día a día: pocos KPIs accionables arriba (margen del mes, ritmo de gasto,
@@ -289,7 +291,7 @@ const MAX_FILAS = 5;
                                         }
                                         <p-multiselect [options]="etiquetasDisponibles()" [ngModel]="etiquetasSel()" (ngModelChange)="etiquetasSel.set($event ?? [])" placeholder="Etiquetas" display="chip" [showClear]="true" size="small" appendTo="body" />
                                     </div>
-                                    @if (gastosPeriodo() === null) {
+                                    @if (filasCategoria() === null) {
                                         <app-panel-skeleton tipo="barras" [filas]="4" etiqueta="Cargando gasto por categoría" />
                                     } @else {
                                         @for (c of porCategoria(); track c.nombre) {
@@ -345,10 +347,9 @@ export class DashboardPage extends BasePageComponent {
     readonly dashboardStore = inject(DashboardStore);
     readonly inversiones = inject(InversionesStore);
     private readonly planificacion = inject(PlanificacionService);
-    private readonly objetivoService = inject(ObjetivoService);
+    private readonly dashboardService = inject(DashboardService);
     private readonly marketData = inject(MarketDataService);
     private readonly layout = inject(LayoutService);
-    private readonly extraService = inject(MovimientoExtraService);
     readonly bandeja = inject(BandejaBancoService);
     readonly haceCuanto = haceCuanto;
     private readonly cargaBandeja = this.bandeja.cargar();
@@ -368,13 +369,42 @@ export class DashboardPage extends BasePageComponent {
     readonly hoy = new Date();
     readonly maxFilas = MAX_FILAS;
 
-    // ── Datos de planificación (cálculo en cliente con endpoints existentes) ──
-    prevision = signal<PrevisionMes | null>(null);
-    ritmo = signal<ResumenMensual | null>(null);
-    presupuestos = signal<EstadoPresupuesto[] | null>(null);
-    proximos = signal<MovimientoPrevisto[] | null>(null);
-    /** null mientras carga. */
-    objetivos = signal<ObjetivoAhorro[] | null>(null);
+    // ── Planificación: viene agregada en /dashboard/completo (null mientras carga) ──
+    private readonly completo = this.dashboardStore.completo;
+
+    /** Ejecuciones de programados que aún no han pasado (el backend las manda desde el inicio de hoy). */
+    private programadosPendientes = computed<MovimientoPrevisto[]>(() => {
+        const ahora = Date.now();
+        return (this.completo()?.programados ?? []).map((m) => ({ ...m, fecha: new Date(m.fecha) })).filter((m) => m.fecha.getTime() > ahora);
+    });
+
+    /** Lo programado que queda por cobrar/pagar este mes (sin compras/ventas de inversiones, que no son consumo). */
+    prevision = computed(() => {
+        if (!this.completo()) return null;
+        const fin = finDeMes(new Date());
+        const delMes = this.programadosPendientes().filter((m) => m.fecha <= fin && !m.inversion);
+        const suma = (tipo: 'gasto' | 'ingreso') => delMes.filter((m) => m.tipo === tipo).reduce((t, m) => t + m.importe, 0);
+        return { ingresosPrevistos: suma('ingreso'), gastosPrevistos: suma('gasto') };
+    });
+
+    ritmo = computed(() => this.completo()?.ritmo ?? null);
+
+    /** Presupuestos con lo del banco por revisar sumado (se recalcula solo al cargar la bandeja). */
+    presupuestos = computed<EstadoPresupuesto[] | null>(() => {
+        const c = this.completo();
+        if (!c) return null;
+        const hoy = new Date();
+        return estadosPresupuesto(c.presupuestos, c.gastadoMes, this.bandeja.totales(inicioDeMes(hoy), finDeMes(hoy)).gastosPorCategoria);
+    });
+
+    proximos = computed<MovimientoPrevisto[] | null>(() => {
+        if (!this.completo()) return null;
+        const h = new Date();
+        const hasta = new Date(h.getFullYear(), h.getMonth(), h.getDate() + DIAS_PROXIMOS, 23, 59, 59);
+        return this.programadosPendientes().filter((m) => m.fecha <= hasta);
+    });
+
+    objetivos = computed(() => this.completo()?.objetivos ?? null);
     /** Tipos de cambio a EUR por moneda (USD → 0,92…) para sumar inversiones a las cuentas. */
     private cambios = signal<Record<string, number>>({ EUR: 1 });
 
@@ -388,8 +418,11 @@ export class DashboardPage extends BasePageComponent {
     periodo = signal<Periodo>('mes');
     rango = signal<(Date | null)[] | null>(null);
     etiquetasSel = signal<string[]>([]);
-    gastosPeriodo = signal<Gasto[] | null>(null);
-    private extrasGasto = signal<Map<string, MovimientoExtra>>(new Map());
+    /** Filas (categoría + etiquetas) de un periodo distinto de "Mes"; null mientras carga. */
+    private filasOtroPeriodo = signal<GastoCategoriaEtiquetas[] | null>(null);
+    private peticionPeriodo = 0;
+    /** Las del mes ya vienen en /dashboard/completo; las de otros periodos se piden al elegirlos. */
+    filasCategoria = computed(() => (this.periodo() === 'mes' ? (this.completo()?.gastosCategoria ?? null) : this.filasOtroPeriodo()));
 
     /** [desde, hasta] del filtro, o null si el rango personalizado aún no tiene fecha. */
     private fechas = computed<[Date, Date] | null>(() => {
@@ -408,23 +441,22 @@ export class DashboardPage extends BasePageComponent {
         }
     });
 
-    etiquetasDisponibles = computed(() => [...new Set([...this.extrasGasto().values()].flatMap((e) => (e.etiquetas ?? '').split(',').filter(Boolean)))].sort());
+    etiquetasDisponibles = computed(() => [...new Set((this.filasCategoria() ?? []).flatMap((f) => f.etiquetas.split(',').filter(Boolean)))].sort());
 
     /** Gastos del periodo agrupados por categoría; con etiquetas elegidas, solo los que tengan alguna. */
     porCategoria = computed(() => {
         const sel = this.etiquetasSel();
-        const extras = this.extrasGasto();
         const grupos = new Map<string, { nombre: string; total: number; n: number; provisional: number }>();
-        for (const g of this.gastosPeriodo() ?? []) {
-            if (esCategoriaInversion(g.categoriaNombre)) continue;
+        for (const f of this.filasCategoria() ?? []) {
+            if (esCategoriaInversion(f.categoriaNombre)) continue;
             if (sel.length) {
-                const tags = (extras.get(g.id)?.etiquetas ?? '').split(',');
+                const tags = f.etiquetas.split(',');
                 if (!sel.some((t) => tags.includes(t))) continue;
             }
-            const nombre = g.categoriaNombre || 'Sin categoría';
+            const nombre = f.categoriaNombre || 'Sin categoría';
             const grupo = grupos.get(nombre) ?? { nombre, total: 0, n: 0, provisional: 0 };
-            grupo.total += g.importe;
-            grupo.n++;
+            grupo.total += f.total;
+            grupo.n += f.n;
             grupos.set(nombre, grupo);
         }
         // Lo del banco por revisar (sin filtro de etiquetas: aún no tiene).
@@ -447,12 +479,15 @@ export class DashboardPage extends BasePageComponent {
 
     constructor() {
         super();
-        this.cargarPlanificacion();
+        // El store carga al crearse; al volver más tarde al dashboard, solo si los datos ya tienen un rato.
+        const store = this.dashboardStore;
+        const actualizado = store.lastUpdated();
+        if (!store.loading() && (!actualizado || Date.now() - actualizado > VIGENCIA_MS)) store.refresh();
 
-        // Gastos del periodo elegido: se recargan al cambiar el filtro de fechas.
+        // Gasto por categoría de otros periodos: se pide al cambiar el filtro ("Mes" ya viene en el dashboard).
         effect(() => {
             const f = this.fechas();
-            if (f) untracked(() => this.cargarGastosPeriodo(f));
+            if (f && this.periodo() !== 'mes') untracked(() => this.cargarOtroPeriodo(f));
         });
 
         // Inversiones: se reutiliza el store del portfolio (si ya se visitó, no repite peticiones).
@@ -479,30 +514,18 @@ export class DashboardPage extends BasePageComponent {
     refrescar(): void {
         this.dashboardStore.refresh();
         this.bandeja.cargar(true);
+        // Lo que otras pantallas (presupuestos, notificaciones) calculan en el cliente también se renueva.
         this.planificacion.invalidar();
-        this.cargarPlanificacion();
         const f = this.fechas();
-        if (f) this.cargarGastosPeriodo(f);
+        if (f && this.periodo() !== 'mes') this.cargarOtroPeriodo(f);
     }
 
-    private cargarGastosPeriodo([desde, hasta]: [Date, Date]): void {
-        this.gastosPeriodo.set(null);
-        // Si el periodo cae en los últimos meses, sale de los gastos que ya pide la planificación.
-        this.planificacion
-            .gastosPeriodo(desde, hasta)
-            .then((items) => this.gastosPeriodo.set(items))
-            .catch(() => this.gastosPeriodo.set([]));
-        this.extraService.porMovimiento('gasto').then((m) => this.extrasGasto.set(m)).catch(() => undefined);
-    }
-
-    private cargarPlanificacion(): void {
-        this.planificacion.previsionFinDeMes().then((p) => this.prevision.set(p)).catch(() => undefined);
-        this.planificacion.resumenMensual().then((r) => this.ritmo.set(r)).catch(() => undefined);
-        this.planificacion.resumenPresupuestos().then((p) => this.presupuestos.set(p)).catch(() => this.presupuestos.set([]));
-        this.planificacion.proximosProgramados(7).then((p) => this.proximos.set(p)).catch(() => this.proximos.set([]));
-        firstValueFrom(this.objetivoService.getAll())
-            .then((lista) => this.objetivos.set(lista.filter((o) => o.importeAhorrado < o.importeObjetivo).slice(0, 3)))
-            .catch(() => this.objetivos.set([]));
+    private cargarOtroPeriodo([desde, hasta]: [Date, Date]): void {
+        const peticion = ++this.peticionPeriodo;
+        this.filasOtroPeriodo.set(null);
+        firstValueFrom(this.dashboardService.getGastosCategoria(fechaIsoLocal(desde), fechaIsoLocal(hasta)))
+            .then((filas) => peticion === this.peticionPeriodo && this.filasOtroPeriodo.set(filas))
+            .catch(() => peticion === this.peticionPeriodo && this.filasOtroPeriodo.set([]));
     }
 
     // ── KPIs ─────────────────────────────────────────────────────────────────
@@ -619,7 +642,7 @@ export class DashboardPage extends BasePageComponent {
         return Math.min(100, Math.round((e.porcentaje ?? 0) * 100));
     }
 
-    progresoObjetivo(o: ObjetivoAhorro): number {
+    progresoObjetivo(o: { importeAhorrado: number; importeObjetivo: number }): number {
         return Math.max(0, Math.min(100, Math.round((o.importeAhorrado / o.importeObjetivo) * 100)));
     }
 }

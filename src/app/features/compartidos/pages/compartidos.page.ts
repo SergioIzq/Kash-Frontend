@@ -4,10 +4,11 @@ import { RouterModule } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
 import { EmptyStateComponent } from '@/shared/components/empty-state.component';
-import { ConfirmationService, MessageService } from 'primeng/api';
+import { MessageService } from 'primeng/api';
 import { BasePageTemplateComponent } from '@sergioizq/ngx-crud-ui';
 import { MovimientoExtraService, SaldoPersona } from '@/core/services/api/movimiento-extra.service';
 import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
+import { AvisoService } from '@/core/services/aviso.service';
 
 /** Lo que cada persona te debe por gastos compartidos, y liquidarlo cuando te paga. */
 @Component({
@@ -60,7 +61,7 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
 })
 export class CompartidosPage {
     private readonly extras = inject(MovimientoExtraService);
-    private readonly confirmationService = inject(ConfirmationService);
+    private readonly avisos = inject(AvisoService);
     private readonly messageService = inject(MessageService);
 
     saldos = signal<SaldoPersona[]>([]);
@@ -86,7 +87,7 @@ export class CompartidosPage {
     }
 
     liquidar(s: SaldoPersona): void {
-        this.confirmationService.confirm({
+        this.avisos.confirmar({
             message: `¿${s.personaNombre} te ha pagado los ${s.pendiente.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })}? Se marcarán sus ${s.numeroGastos} gasto(s) como liquidados.`,
             header: 'Liquidar deuda',
             icon: 'pi pi-check-circle',

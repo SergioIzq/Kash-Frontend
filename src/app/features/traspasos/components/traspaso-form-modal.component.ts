@@ -13,6 +13,7 @@ import { Traspaso } from '@/core/models/traspaso.model';
 import { Cuenta } from '@/core/models/cuenta.model';
 import { CuentaCreateModalComponent, MoneyInputComponent } from '@/shared/components';
 import { CuentaStore } from '@/features/cuentas/store/cuenta.store';
+import { AvisoService } from '@/core/services/aviso.service';
 
 interface CatalogItem {
     id: string;
@@ -164,6 +165,7 @@ export class TraspasoFormModalComponent {
     protected readonly guardandoPeticion = inject(LoadingService).loading;
 
     private messageService = inject(MessageService);
+    private readonly avisos = inject(AvisoService);
     private cuentaStore = inject(CuentaStore);
 
     // Inputs/Outputs
@@ -412,11 +414,7 @@ export class TraspasoFormModalComponent {
             !this.formData.importe ||
             this.formData.importe <= 0 ||
             !this.formData.fecha) {
-            this.messageService.add({
-                severity: 'warn',
-                summary: 'Advertencia',
-                detail: 'Por favor complete todos los campos requeridos'
-            });
+            this.avisos.invalido('Por favor complete todos los campos requeridos');
             return;
         }
 

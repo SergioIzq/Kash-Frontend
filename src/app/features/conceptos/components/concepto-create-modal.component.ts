@@ -11,6 +11,7 @@ import { ConceptoStore } from '../store/concepto.store';
 import { CategoriaStore } from '@/features/categorias/store/categoria.store';
 import { Categoria } from '@/core/models/categoria.model';
 import { Concepto } from '@/core/models/concepto.model';
+import { AvisoService } from '@/core/services/aviso.service';
 
 @Component({
     selector: 'app-concepto-create-modal',
@@ -86,6 +87,7 @@ export class ConceptoCreateModalComponent {
     private conceptoStore = inject(ConceptoStore);
     private categoriaStore = inject(CategoriaStore);
     private confirmationService = inject(ConfirmationService);
+    private readonly avisos = inject(AvisoService);
 
     // Inputs/Outputs
     visible = input<boolean>(false);
@@ -270,7 +272,7 @@ export class ConceptoCreateModalComponent {
         const action = this.isEditMode() ? 'actualizar' : 'crear';
         const actionPast = this.isEditMode() ? 'actualizado' : 'creado';
 
-        this.confirmationService.confirm({
+        this.avisos.confirmar({
             message: `¿Está seguro que desea ${action} el concepto "${this.nombre.trim()}" con la categoría "${this.selectedCategoria.nombre}"?`,
             header: `Confirmar ${this.isEditMode() ? 'Actualización' : 'Creación'}`,
             icon: 'pi pi-exclamation-triangle',
@@ -280,7 +282,7 @@ export class ConceptoCreateModalComponent {
                 this.save.emit(conceptoData);
                 // Lo cierra la página cuando el servidor confirma: si falla, no se pierde lo escrito.
             }
-        });
+        }, this.confirmationService);
     }
 
     onCancel() {

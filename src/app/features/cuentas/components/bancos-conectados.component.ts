@@ -7,12 +7,13 @@ import { ButtonModule } from 'primeng/button';
 import { SelectModule } from 'primeng/select';
 import { DialogModule } from 'primeng/dialog';
 import { TooltipModule } from 'primeng/tooltip';
-import { ConfirmationService, MessageService } from 'primeng/api';
+import { MessageService } from 'primeng/api';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize, firstValueFrom, timer } from 'rxjs';
 import { BancaService, BancoDisponible, ConexionBancaria, ConfiguracionBanca, CuentaBancaria, SincronizacionBancaria } from '@/core/services/api/banca.service';
 import { CuentaService } from '@/core/services/api/cuenta.service';
 import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
+import { AvisoService } from '@/core/services/aviso.service';
 
 /** Diferencia a partir de la cual el saldo de Kash y el del banco "no cuadran". */
 const TOLERANCIA = 0.01;
@@ -134,7 +135,7 @@ export class BancosConectadosComponent {
     private readonly banca = inject(BancaService);
     private readonly cuentaService = inject(CuentaService);
     private readonly messages = inject(MessageService);
-    private readonly confirmation = inject(ConfirmationService);
+    private readonly avisos = inject(AvisoService);
     private readonly destroyRef = inject(DestroyRef);
 
     /** Abre la conciliación de la cuenta de Kash con el saldo del banco ya relleno. */
@@ -397,7 +398,7 @@ export class BancosConectadosComponent {
     }
 
     desconectar(c: ConexionBancaria): void {
-        this.confirmation.confirm({
+        this.avisos.confirmar({
             header: `Desconectar ${c.banco}`,
             message: 'Kash dejará de leer este banco y se borrarán sus movimientos pendientes de revisar. Los gastos e ingresos ya creados no se tocan.',
             icon: 'pi pi-exclamation-triangle',

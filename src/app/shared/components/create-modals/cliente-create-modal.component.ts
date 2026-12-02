@@ -8,6 +8,7 @@ import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { ConfirmationService } from 'primeng/api';
 import { Cliente } from '@/core/models/cliente.model';
 import { ClienteStore } from '@/features/clientes/store/cliente.store';
+import { AvisoService } from '@/core/services/aviso.service';
 
 @Component({
     selector: 'app-cliente-create-modal',
@@ -44,6 +45,7 @@ import { ClienteStore } from '@/features/clientes/store/cliente.store';
 export class ClienteCreateModalComponent {
     private clienteStore = inject(ClienteStore);
     private confirmationService = inject(ConfirmationService);
+    private readonly avisos = inject(AvisoService);
 
     // Inputs/Outputs
     visible = input<boolean>(false);
@@ -82,7 +84,7 @@ export class ClienteCreateModalComponent {
             return;
         }
 
-        this.confirmationService.confirm({
+        this.avisos.confirmar({
             message: `¿Está seguro que desea crear el cliente "${this.nombre.trim()}"?`,
             header: 'Confirmar Creación',
             icon: 'pi pi-exclamation-triangle',
@@ -91,7 +93,7 @@ export class ClienteCreateModalComponent {
             accept: () => {
                 this.confirmedCreate();
             }
-        });
+        }, this.confirmationService);
     }
 
     private confirmedCreate() {

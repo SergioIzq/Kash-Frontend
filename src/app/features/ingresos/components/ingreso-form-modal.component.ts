@@ -11,7 +11,7 @@ import { TextareaModule } from 'primeng/textarea';
 import { DatePickerModule } from 'primeng/datepicker';
 import { AutoCompleteModule, AutoCompleteCompleteEvent, AutoCompleteLazyLoadEvent } from 'primeng/autocomplete';
 import { TooltipModule } from 'primeng/tooltip';
-import { ConfirmationService, MessageService } from 'primeng/api';
+import { MessageService } from 'primeng/api';
 
 // Modelos
 import { Ingreso } from '@/core/models';
@@ -37,6 +37,7 @@ import { PersonaStore } from '@/features/personas/store/persona.store';
 // Catálogo completo con scroll perezoso + botón "cerrar teclado" en el header del desplegable
 import { CatalogItem, CargadorCatalogoScroll } from '@/shared/utils/catalogo-scroll.util';
 import { CerrarTecladoBotonComponent } from '@/shared/components';
+import { AvisoService } from '@/core/services/aviso.service';
 
 /** Lo que el formulario entrega a la página: el ingreso y, si se eligió, la factura a adjuntar tras guardarlo. */
 export type IngresoGuardado = Partial<Ingreso> & { factura?: File | null };
@@ -396,7 +397,7 @@ interface IngresoFormData extends Omit<Partial<Ingreso>, 'fecha'> {
 export class IngresoFormModalComponent {
     readonly esTactil = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     private messageService = inject(MessageService);
-    #confirmationService = inject(ConfirmationService);
+    private readonly avisos = inject(AvisoService);
     private conceptoStore = inject(ConceptoStore);
     private categoriaStore = inject(CategoriaStore);
     private clienteStore = inject(ClienteStore);
@@ -802,7 +803,7 @@ export class IngresoFormModalComponent {
             this.formData.categoriaId = categoriaAsociada.id;
             this.formData.categoriaNombre = categoriaAsociada.nombre;
             this.newCategoriaMessage.set(''); // Limpiar mensaje si se asigna una categoría existente
-            this.messageService.add({ severity: 'info', summary: 'Info', detail: `Categoría ${value.categoriaNombre} asignada` });
+            this.avisos.info('Categoría asignada', `Categoría ${value.categoriaNombre} asignada`, { soloEscritorio: true });
         }
 
         // Sugerencia: pre-rellenar cuenta/forma de pago/importe/cliente/persona con el
@@ -1124,11 +1125,7 @@ export class IngresoFormModalComponent {
 
         // 1. Validación previa: Si faltan datos, detenemos el proceso de inmediato.
         if (!this.selectedConcepto || !this.formData.importe || this.formData.importe <= 0 || !this.selectedCuenta || !this.selectedFormaPago) {
-            this.messageService.add({
-                severity: 'warn',
-                summary: 'Formulario Incompleto',
-                detail: 'Por favor complete todos los campos requeridos.'
-            });
+            this.avisos.invalido('Por favor complete todos los campos requeridos.');
             return;
         }
 
@@ -1139,7 +1136,7 @@ export class IngresoFormModalComponent {
             return;
         }
 
-        this.#confirmationService.confirm({
+        this.avisos.confirmar({
             message: '¿Está seguro de que desea guardar los cambios de este ingreso?',
             header: 'Confirmar Guardado',
             icon: 'pi pi-save',
@@ -1205,15 +1202,15 @@ export class IngresoFormModalComponent {
 
     onCancel() {
         if (this.hasUnsavedChanges()) {
-            this.#confirmationService.confirm({
+            this.avisos.confirmar({
                 message: '¿Está seguro de que desea salir? Se perderán los cambios no guardados.',
                 header: 'Confirmar Cancelación',
                 icon: 'pi pi-exclamation-triangle',
-                acceptLabel: 'Sí',
-                rejectLabel: 'Cancelar',
-                acceptButtonStyleClass: 'p-button-success',
+                acceptLabel: 'Descartar cambios',
+                rejectLabel: 'Seguir editando',
+                acceptButtonStyleClass: 'p-button-danger',
 
-                rejectButtonStyleClass: 'p-button-text p-button-danger',
+                rejectButtonStyleClass: 'p-button-text',
                 accept: () => {
                     // Esto SOLO se ejecuta si el usuario hace clic en "Sí"
                     this.cancel.emit();
@@ -1237,14 +1234,14 @@ export class IngresoFormModalComponent {
         // Este método se llama cuando el drawer se cierra (ESC, clic fuera, etc.)
         if (this.hasUnsavedChanges()) {
             // Si hay cambios sin guardar, mostrar confirmación
-            this.#confirmationService.confirm({
+            this.avisos.confirmar({
                 message: '¿Está seguro de que desea salir? Se perderán los cambios no guardados.',
                 header: 'Confirmar Cancelación',
                 icon: 'pi pi-exclamation-triangle',
-                acceptLabel: 'Sí',
-                rejectLabel: 'Cancelar',
-                acceptButtonStyleClass: 'p-button-success',
-                rejectButtonStyleClass: 'p-button-text p-button-danger',
+                acceptLabel: 'Descartar cambios',
+                rejectLabel: 'Seguir editando',
+                acceptButtonStyleClass: 'p-button-danger',
+                rejectButtonStyleClass: 'p-button-text',
                 accept: () => {
                     this.cancel.emit();
                     this.closeModal();

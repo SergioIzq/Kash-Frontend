@@ -3,7 +3,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { environment } from '../../../../environments/environment';
-import { DashboardResumen, HistoricoMensual } from '../../models/dashboard.model';
+import { DashboardCompleto, DashboardResumen, GastoCategoriaEtiquetas, HistoricoMensual } from '../../models/dashboard.model';
 import { Result } from '../../models/common.model';
 
 @Injectable({ providedIn: 'root' })
@@ -32,6 +32,20 @@ export class DashboardService {
             params: httpParams,
             withCredentials: true 
         }).pipe(map(response => response.value));
+    }
+
+    /** Todo el dashboard en una petición. `hoy` es la fecha local (yyyy-MM-dd) para que el servidor no dependa de su zona horaria. */
+    getCompleto(hoy: string): Observable<DashboardCompleto> {
+        return this.http
+            .get<Result<DashboardCompleto>>(`${this.apiUrl}/completo`, { params: new HttpParams().set('hoy', hoy), withCredentials: true })
+            .pipe(map((response) => response.value));
+    }
+
+    /** Gastos entre dos días (incluidos) por categoría y etiquetas, para el panel de categorías. */
+    getGastosCategoria(desde: string, hasta: string): Observable<GastoCategoriaEtiquetas[]> {
+        return this.http
+            .get<Result<GastoCategoriaEtiquetas[]>>(`${this.apiUrl}/gastos-categoria`, { params: new HttpParams().set('desde', desde).set('hasta', hasta), withCredentials: true })
+            .pipe(map((response) => response.value ?? []));
     }
 
     getHistorico(meses: number = 12): Observable<HistoricoMensual[]> {

@@ -41,7 +41,8 @@ import {
     Agrupado,
     DIAS_SEMANA,
     TendenciaCategoria,
-    aCsv,
+    ColumnaExcel,
+    aExcel,
     agrupar,
     claveComercio,
     claveOrigen,
@@ -243,8 +244,8 @@ const SERIES_OSCURO = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#
                     <span class="text-500 text-sm">{{ rango().desde | date: 'd MMM y' }} – {{ rango().hasta | date: 'd MMM y' }} · comparado con {{ anterior().desde | date: 'd MMM y' }} – {{ anterior().hasta | date: 'd MMM y' }}</span>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <p-button label="CSV mensual" icon="pi pi-download" severity="secondary" [outlined]="true" size="small" [disabled]="!datos()" (onClick)="exportarMensual()" />
-                    <p-button label="CSV categorías" icon="pi pi-download" severity="secondary" [outlined]="true" size="small" [disabled]="!datos()" (onClick)="exportarCategorias()" />
+                    <p-button label="Excel mensual" icon="pi pi-file-excel" severity="secondary" [outlined]="true" size="small" [disabled]="!datos()" (onClick)="exportarMensual()" />
+                    <p-button label="Excel categorías" icon="pi pi-file-excel" severity="secondary" [outlined]="true" size="small" [disabled]="!datos()" (onClick)="exportarCategorias()" />
                 </div>
             </div>
 
@@ -943,25 +944,40 @@ export class AnalisisPage {
 
     // ── Exportar ─────────────────────────────────────────────────────────────
 
-    exportarMensual(): void {
+    async exportarMensual(): Promise<void> {
         const { fijo } = this.fijoVariable();
-        const filas = this.meses().map((m, i) => [m.clave, m.ingresos, m.gastos, fijo[i], m.gastos - fijo[i], m.ahorro, m.ingresos > 0 ? (m.ahorro / m.ingresos) * 100 : 0]);
-        this.descargarCsv('analisis-mensual', aCsv(['Mes', 'Ingresos', 'Gastos', 'Gasto fijo', 'Gasto variable', 'Ahorro', 'Tasa de ahorro (%)'], filas));
+        const filas = this.meses().map((m, i) => [m.clave, m.ingresos, m.gastos, fijo[i], m.gastos - fijo[i], m.ahorro, m.ingresos > 0 ? m.ahorro / m.ingresos : 0]);
+        const columnas: ColumnaExcel[] = [
+            { titulo: 'Mes' },
+            { titulo: 'Ingresos', formato: 'euros' },
+            { titulo: 'Gastos', formato: 'euros' },
+            { titulo: 'Gasto fijo', formato: 'euros' },
+            { titulo: 'Gasto variable', formato: 'euros' },
+            { titulo: 'Ahorro', formato: 'euros' },
+            { titulo: 'Tasa de ahorro', formato: 'porcentaje' }
+        ];
+        this.guardarFichero('analisis-mensual', await aExcel('Mensual', columnas, filas));
     }
 
-    exportarCategorias(): void {
+    async exportarCategorias(): Promise<void> {
         const meses = this.mesesRango();
         const nombres = this.categorias().map((c) => c.nombre);
         const { porCategoria: matriz } = categoriasPorMes(meses, this.f().gastos, nombres);
         const filas = this.categorias().map((c) => [c.nombre, ...matriz.get(c.nombre)!, c.total, c.anterior]);
-        this.descargarCsv('analisis-categorias', aCsv(['Categoría', ...meses.map((m) => m.clave), 'Total', 'Periodo comparado'], filas));
+        const columnas: ColumnaExcel[] = [
+            { titulo: 'Categoría' },
+            ...meses.map((m): ColumnaExcel => ({ titulo: m.clave, formato: 'euros' })),
+            { titulo: 'Total', formato: 'euros' },
+            { titulo: 'Periodo comparado', formato: 'euros' }
+        ];
+        this.guardarFichero('analisis-categorias', await aExcel('Categorías', columnas, filas));
     }
 
-    private descargarCsv(nombre: string, contenido: string): void {
-        const url = URL.createObjectURL(new Blob([contenido], { type: 'text/csv;charset=utf-8' }));
+    private guardarFichero(nombre: string, blob: Blob): void {
+        const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${nombre}-${fechaIsoLocal(this.rango().desde)}_${fechaIsoLocal(this.rango().hasta)}.csv`;
+        a.download = `${nombre}-${fechaIsoLocal(this.rango().desde)}_${fechaIsoLocal(this.rango().hasta)}.xlsx`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     }

@@ -9,6 +9,7 @@ import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { ConfirmationService } from 'primeng/api';
 import { Cuenta } from '@/core/models/cuenta.model';
 import { CuentaStore } from '@/features/cuentas/store/cuenta.store';
+import { AvisoService } from '@/core/services/aviso.service';
 
 @Component({
     selector: 'app-cuenta-create-modal',
@@ -53,6 +54,7 @@ import { CuentaStore } from '@/features/cuentas/store/cuenta.store';
 export class CuentaCreateModalComponent {
     private cuentaStore = inject(CuentaStore);
     private confirmationService = inject(ConfirmationService);
+    private readonly avisos = inject(AvisoService);
 
     // Inputs/Outputs
     visible = input<boolean>(false);
@@ -93,7 +95,7 @@ export class CuentaCreateModalComponent {
             return;
         }
 
-        this.confirmationService.confirm({
+        this.avisos.confirmar({
             message: `¿Está seguro que desea crear la cuenta "${this.nombre.trim()}" con saldo inicial de ${this.saldo}€?`,
             header: 'Confirmar Creación',
             icon: 'pi pi-exclamation-triangle',
@@ -102,7 +104,7 @@ export class CuentaCreateModalComponent {
             accept: () => {
                 this.confirmedCreate();
             }
-        });
+        }, this.confirmationService);
     }
 
     private confirmedCreate() {

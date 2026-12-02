@@ -34,6 +34,7 @@ import { GastoCreate, IngresoCreate } from '@/core/models';
 
 // Catálogo completo con scroll perezoso + botón "cerrar teclado" en el header del desplegable
 import { CatalogItem, CargadorCatalogoScroll } from '@/shared/utils/catalogo-scroll.util';
+import { AvisoService } from '@/core/services/aviso.service';
 
 type Tipo = 'gasto' | 'ingreso';
 
@@ -341,6 +342,7 @@ type Tipo = 'gasto' | 'ingreso';
 export class AltaRapidaPage {
     private readonly router = inject(Router);
     private readonly messageService = inject(MessageService);
+    private readonly avisos = inject(AvisoService);
     private readonly gastoService = inject(GastoService);
     private readonly ingresoService = inject(IngresoService);
     private readonly planificacion = inject(PlanificacionService);
@@ -805,7 +807,7 @@ export class AltaRapidaPage {
         this.submitted.set(true);
 
         if (!this.selectedConcepto || !this.formData.importe || this.formData.importe <= 0 || !this.selectedCategoria || !this.selectedCuenta || !this.selectedFormaPago) {
-            this.messageService.add({ severity: 'warn', summary: 'Formulario incompleto', detail: 'Completa concepto, importe, categoría, cuenta y forma de pago.' });
+            this.avisos.invalido('Completa concepto, importe, categoría, cuenta y forma de pago.');
             this.expandido.set(true);
             return;
         }

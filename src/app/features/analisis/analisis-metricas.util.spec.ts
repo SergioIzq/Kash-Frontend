@@ -1,5 +1,5 @@
 import { mesesEntre, rangoComparacion, rangoPersonalizado } from './analisis.util';
-import { aCsv, agrupar, claveComercio, coeficienteVariacion, conceptosFijos, diasSinGasto, fechaLocal, fijoVariablePorMes, gastoPorDiaSemana, gastoPorTramoMes, mediana, pendienteRelativa, puntosSparkline } from './analisis-metricas.util';
+import { aExcel, agrupar, claveComercio, coeficienteVariacion, conceptosFijos, diasSinGasto, fechaLocal, fijoVariablePorMes, gastoPorDiaSemana, gastoPorTramoMes, mediana, pendienteRelativa, puntosSparkline } from './analisis-metricas.util';
 
 const mov = (id: string, importe: number, fecha: string, extra: Record<string, unknown> = {}) => ({ id, importe, fecha, conceptoNombre: id, categoriaNombre: 'Cat', ...extra });
 
@@ -69,8 +69,21 @@ describe('analisis-metricas.util', () => {
         expect(anio.desde).toEqual(new Date(2025, 10, 10));
     });
 
-    it('sparkline y CSV', () => {
+    it('sparkline', () => {
         expect(puntosSparkline([0, 10], 100, 20)).toBe('0.0,20.0 100.0,0.0');
-        expect(aCsv(['a', 'b'], [['x;y', 1.5]])).toBe('﻿a;b\r\n"x;y";1,50');
+    });
+
+    it('Excel con cabecera, valores y formatos', async () => {
+        const blob = await aExcel('Hoja', [{ titulo: 'a' }, { titulo: 'b', formato: 'euros' }, { titulo: 'c', formato: 'porcentaje' }], [['x;y', 1.5, 0.25]]);
+        const { Workbook } = await import('exceljs');
+        const libro = new Workbook();
+        await libro.xlsx.load(await blob.arrayBuffer());
+        const ws = libro.getWorksheet('Hoja')!;
+        expect(ws.getCell('A1').value).toBe('a');
+        expect(ws.getCell('A2').value).toBe('x;y');
+        expect(ws.getCell('B2').value).toBe(1.5);
+        expect(ws.getCell('B2').numFmt).toContain('€');
+        expect(ws.getCell('C2').value).toBe(0.25);
+        expect(ws.getCell('C2').numFmt).toBe('0.0%');
     });
 });

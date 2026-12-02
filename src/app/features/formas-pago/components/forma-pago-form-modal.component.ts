@@ -5,8 +5,9 @@ import { FormsModule } from '@angular/forms';
 import { DialogModule } from 'primeng/dialog';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
-import { MessageService } from 'primeng/api';
+
 import { FormaPago } from '@/core/models/forma-pago.model';
+import { AvisoService } from '@/core/services/aviso.service';
 
 @Component({
     selector: 'app-forma-pago-form-modal',
@@ -59,7 +60,7 @@ export class FormaPagoFormModalComponent {
     /** Hay peticiones HTTP en curso: deshabilita Guardar y evita envíos dobles. */
     protected readonly guardandoPeticion = inject(LoadingService).loading;
 
-    private messageService = inject(MessageService);
+    private readonly avisos = inject(AvisoService);
 
     // Inputs/Outputs
     visible = input<boolean>(false);
@@ -113,11 +114,7 @@ export class FormaPagoFormModalComponent {
 
         // Validaciones
         if (!this.formData.nombre?.trim()) {
-            this.messageService.add({
-                severity: 'warn',
-                summary: 'Advertencia',
-                detail: 'Por favor complete el nombre'
-            });
+            this.avisos.invalido('Por favor complete el nombre');
             return;
         }
 

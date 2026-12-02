@@ -388,3 +388,13 @@
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// Aviso de nueva versión por encima de las pestañas
+// (la snackbar móvil se coloca y oculta los toasts de PrimeNG desde SnackbarComponent)
+// ---------------------------------------------------------------------------
+@media (max-width: 991px) {
+    .kash-nueva-version {
+        bottom: calc(var(--kash-tabbar-h) + 0.75rem + env(safe-area-inset-bottom)) !important;
+    }
+}

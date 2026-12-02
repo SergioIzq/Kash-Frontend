@@ -24,6 +24,7 @@
                             "zone.js"
                         ],
                         "tsConfig": "tsconfig.app.json",
+                        "allowedCommonJsDependencies": ["exceljs"],
                         "inlineStyleLanguage": "scss",
                         "assets": [
                             {

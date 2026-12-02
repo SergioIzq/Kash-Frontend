@@ -30,6 +30,7 @@
     "@sergioizq/ngx-crud-ui": "^0.2.0",
     "@tailwindcss/postcss": "^4.3.2",
     "chart.js": "^4.5.1",
+    "exceljs": "^4.4.0",
     "pdfjs-dist": "^6.1.200",
     "primeclt": "^0.1.5",
     "primeicons": "^7.0.0",

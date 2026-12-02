@@ -8,6 +8,7 @@ import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { ConfirmationService } from 'primeng/api';
 import { FormaPago } from '@/core/models/forma-pago.model';
 import { FormaPagoStore } from '@/features/formas-pago/store/forma-pago.store';
+import { AvisoService } from '@/core/services/aviso.service';
 
 @Component({
     selector: 'app-forma-pago-create-modal',
@@ -44,6 +45,7 @@ import { FormaPagoStore } from '@/features/formas-pago/store/forma-pago.store';
 export class FormaPagoCreateModalComponent {
     private formaPagoStore = inject(FormaPagoStore);
     private confirmationService = inject(ConfirmationService);
+    private readonly avisos = inject(AvisoService);
 
     // Inputs/Outputs
     visible = input<boolean>(false);
@@ -82,7 +84,7 @@ export class FormaPagoCreateModalComponent {
             return;
         }
 
-        this.confirmationService.confirm({
+        this.avisos.confirmar({
             message: `¿Está seguro que desea crear el formaPago "${this.nombre.trim()}"?`,
             header: 'Confirmar Creación',
             icon: 'pi pi-exclamation-triangle',
@@ -91,7 +93,7 @@ export class FormaPagoCreateModalComponent {
             accept: () => {
                 this.confirmedCreate();
             }
-        });
+        }, this.confirmationService);
     }
 
     private confirmedCreate() {
