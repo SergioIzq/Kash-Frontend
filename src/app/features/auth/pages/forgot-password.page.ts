@@ -20,7 +20,7 @@ import { BasePageComponent, BasePageTemplateComponent } from '@sergioizq/ngx-cru
                     <form [formGroup]="form" (ngSubmit)="onSubmit()" class="w-full md:w-120 animate-fadein">
                         <div class="flex flex-col gap-2 mb-6">
                             <label for="correo" class="font-medium text-surface-900 dark:text-surface-0">Correo electrónico</label>
-                            <input pInputText id="correo" formControlName="correo" placeholder="tu@correo.com" class="w-full" [ngClass]="{ 'ng-invalid ng-dirty': form.get('correo')?.touched && form.get('correo')?.invalid }" />
+                            <input pInputText id="correo" formControlName="correo" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder="tu@correo.com" class="w-full" [ngClass]="{ 'ng-invalid ng-dirty': form.get('correo')?.touched && form.get('correo')?.invalid }" />
 
                             @if (form.get('correo')?.touched && form.get('correo')?.hasError('required')) {
                                 <small class="text-red-500">El correo es obligatorio.</small>

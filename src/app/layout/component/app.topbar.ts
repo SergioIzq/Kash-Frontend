@@ -71,7 +71,7 @@ import { AuthStore } from '../../core/stores/auth.store';
             <div class="layout-config-menu">
                 <app-busqueda-global />
                 <app-notificaciones />
-                <button type="button" class="layout-topbar-action" routerLink="/alta-rapida" title="Alta rápida de gasto o ingreso" aria-label="Alta rápida de gasto o ingreso">
+                <button type="button" class="layout-topbar-action kash-topbar-alta" routerLink="/alta-rapida" title="Alta rápida de gasto o ingreso" aria-label="Alta rápida de gasto o ingreso">
                     <i class="pi pi-plus"></i>
                 </button>
                 <button type="button" class="layout-topbar-action" (click)="toggleDarkMode()" [attr.aria-label]="layoutService.isDarkTheme() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'" [title]="layoutService.isDarkTheme() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'">

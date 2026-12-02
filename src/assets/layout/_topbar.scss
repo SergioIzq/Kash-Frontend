@@ -2,12 +2,13 @@
 
 .layout-topbar {
     position: fixed;
-    height: 4rem;
+    // viewport-fit=cover: la barra se extiende bajo la barra de estado / notch y su contenido queda en la zona segura.
+    height: calc(4rem + env(safe-area-inset-top));
     z-index: 997;
     left: 0;
     top: 0;
     width: 100%;
-    padding: 0 2rem;
+    padding: env(safe-area-inset-top) max(2rem, env(safe-area-inset-right)) 0 max(2rem, env(safe-area-inset-left));
     background-color: var(--surface-card);
     transition: left var(--layout-section-transition-duration);
     display: flex;
@@ -102,7 +103,8 @@
 
 @media (max-width: 991px) {
     .layout-topbar {
-        padding: 0 2rem;
+        padding-left: max(2rem, env(safe-area-inset-left));
+        padding-right: max(2rem, env(safe-area-inset-right));
 
         .layout-topbar-logo-container {
             width: auto;
@@ -128,7 +130,7 @@
             border-radius: var(--content-border-radius);
             padding: 1rem;
             right: 2rem;
-            top: 4rem;
+            top: calc(4rem + env(safe-area-inset-top));
             min-width: 15rem;
             border: 1px solid var(--surface-border);
 
@@ -171,7 +173,8 @@
 // se juntaban contra el logo. Se reduce el espaciado y se deja solo el icono del logo.
 @media (max-width: 575px) {
     .layout-topbar {
-        padding: 0 1rem;
+        padding-left: max(1rem, env(safe-area-inset-left));
+        padding-right: max(1rem, env(safe-area-inset-right));
 
         .layout-topbar-logo span {
             display: none;

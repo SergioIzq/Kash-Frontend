@@ -1,3 +1,5 @@
+import { SwipeEliminarDirective } from '@/shared/directives/swipe-eliminar.directive';
+import { alArrastrarParaRecargar } from '@/layout/service/pull-to-refresh.service';
 import { ChangeDetectorRef, Component, inject, ChangeDetectionStrategy, ViewChild, signal } from '@angular/core';
 import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { CommonModule } from '@angular/common';
@@ -27,7 +29,7 @@ import { firstValueFrom } from 'rxjs';
 @Component({
     selector: 'app-gastos-programados-list-page',
     standalone: true,
-    imports: [EmptyStateComponent, CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, TagModule, DataViewModule, TooltipModule, BasePageTemplateComponent, GastoProgramadoFormModalComponent, HelpGlossaryComponent, HideAmountPipe, SugerenciasRecurrentesComponent],
+    imports: [SwipeEliminarDirective, EmptyStateComponent, CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, TagModule, DataViewModule, TooltipModule, BasePageTemplateComponent, GastoProgramadoFormModalComponent, HelpGlossaryComponent, HideAmountPipe, SugerenciasRecurrentesComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
     styles: [`
         /* Toolbar responsive en móvil */
@@ -172,7 +174,7 @@ import { firstValueFrom } from 'rxjs';
                         <ng-template #list let-gastos>
                             <div class="kash-list">
                                 @for (gasto of gastos; track gasto.id) {
-                                    <div class="kash-list-item" [class.opacity-60]="!gasto.activo" role="button" tabindex="0" (click)="editGasto(gasto)" (keydown.enter)="editGasto(gasto)">
+                                    <div class="kash-list-item" [class.opacity-60]="!gasto.activo" role="button" tabindex="0" (click)="editGasto(gasto)" (keydown.enter)="editGasto(gasto)" (kashSwipeEliminar)="deleteGasto(gasto)">
                                         <div class="kash-list-icon kash-list-icon-gasto"><i class="pi pi-sync"></i></div>
                                         <div class="flex-1 min-w-0">
                                             <div class="font-semibold text-900 truncate">{{ gasto.conceptoNombre || 'Sin concepto' }}</div>
@@ -211,6 +213,9 @@ import { firstValueFrom } from 'rxjs';
     `
 })
 export class GastosProgramadosListPage extends BasePageComponent {
+    /** Móvil (app instalada): tirar hacia abajo desde arriba recarga la lista. */
+    private readonly recargaTactil = alArrastrarParaRecargar(() => this.refreshTable());
+
     gastosStore = inject(GastosProgramadosStore);
     protected readonly layout = inject(LayoutService);
     private readonly gastoProgramadoService = inject(GastoProgramadoService);

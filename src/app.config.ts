@@ -12,6 +12,7 @@ import { appRoutes } from './app.routes';
 import { authInterceptor } from './app/core/interceptors/auth.interceptor';
 import { errorInterceptor } from './app/core/interceptors/error.interceptor';
 import { loadingInterceptor } from './app/core/interceptors/loading.interceptor';
+import { invalidarCacheInterceptor } from './app/core/interceptors/invalidar-cache.interceptor';
 import { provideServiceWorker } from '@angular/service-worker';
 import { registerLocaleData } from '@angular/common';
 import localeEs from '@angular/common/locales/es';
@@ -37,7 +38,8 @@ export const appConfig: ApplicationConfig = {
             withInterceptors([
                 loadingInterceptor,
                 authInterceptor,
-                errorInterceptor
+                errorInterceptor,
+                invalidarCacheInterceptor
             ])
         ),
         providePrimeNG({ 

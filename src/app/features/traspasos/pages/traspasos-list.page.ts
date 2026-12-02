@@ -1,3 +1,5 @@
+import { SwipeEliminarDirective } from '@/shared/directives/swipe-eliminar.directive';
+import { alArrastrarParaRecargar } from '@/layout/service/pull-to-refresh.service';
 import { Component, inject, ChangeDetectionStrategy, ViewChild, HostListener } from '@angular/core';
 import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { CommonModule } from '@angular/common';
@@ -27,7 +29,7 @@ import { TraspasoService } from '@/core/services/api/traspaso.service';
 @Component({
     selector: 'app-traspasos-list-page',
     standalone: true,
-    imports: [EmptyStateComponent, CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, TagModule, DataViewModule, TooltipModule, BasePageTemplateComponent, TraspasoFormModalComponent, HelpGlossaryComponent, HideAmountPipe],
+    imports: [SwipeEliminarDirective, EmptyStateComponent, CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, TagModule, DataViewModule, TooltipModule, BasePageTemplateComponent, TraspasoFormModalComponent, HelpGlossaryComponent, HideAmountPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     styles: [`
         /* Toolbar responsive en móvil */
@@ -169,7 +171,7 @@ import { TraspasoService } from '@/core/services/api/traspaso.service';
                         <ng-template #list let-traspasos>
                             <div class="kash-list">
                                 @for (traspaso of traspasos; track traspaso.id) {
-                                    <div class="kash-list-item" role="button" tabindex="0" (click)="editTraspaso(traspaso)" (keydown.enter)="editTraspaso(traspaso)">
+                                    <div class="kash-list-item" role="button" tabindex="0" (click)="editTraspaso(traspaso)" (keydown.enter)="editTraspaso(traspaso)" (kashSwipeEliminar)="deleteTraspaso(traspaso)">
                                         <div class="kash-list-icon kash-list-icon-traspaso"><i class="pi pi-arrow-right-arrow-left"></i></div>
                                         <div class="flex-1 min-w-0">
                                             <div class="font-semibold text-900 truncate">{{ traspaso.cuentaOrigenNombre }} → {{ traspaso.cuentaDestinoNombre }}</div>
@@ -208,6 +210,9 @@ import { TraspasoService } from '@/core/services/api/traspaso.service';
     `
 })
 export class TraspasosListPage extends BasePageComponent {
+    /** Móvil (app instalada): tirar hacia abajo desde arriba recarga la lista. */
+    private readonly recargaTactil = alArrastrarParaRecargar(() => this.refreshTable());
+
     traspasosStore = inject(TraspasosStore);
     protected readonly layout = inject(LayoutService);
     private readonly deshacer = inject(DeshacerService);

@@ -1,7 +1,7 @@
 {
   "name": "Kash - Gestor Financiero",
   "short_name": "Kash",
-  "theme_color": "#10b981",
+  "theme_color": "#ffffff",
   "background_color": "#ffffff",
   "display": "standalone",
   "orientation": "portrait",
@@ -10,38 +10,84 @@
   "lang": "es-ES",
   "dir": "ltr",
   "icons": [
-      {
-        "src": "icons/icon-192x192.png",
-        "sizes": "192x192",
-        "type": "image/png",
-        "purpose": "any"
-      },
-      {
-        "src": "icons/icon-512x512.png",
-        "sizes": "512x512",
-        "type": "image/png",
-        "purpose": "any"
-      },
-      {
-        "src": "icons/icon-maskable.png",
-        "sizes": "512x512",
-        "type": "image/png",
-        "purpose": "maskable"
-      }
-    ],
+    {
+      "src": "icons/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
   "shortcuts": [
-      {
-        "name": "Nuevo gasto",
-        "short_name": "Nuevo gasto",
-        "description": "Registrar un gasto o ingreso rápido",
-        "url": "/alta-rapida",
-        "icons": [
-          {
-            "src": "icons/icon-192x192.png",
-            "sizes": "192x192",
-            "type": "image/png"
-          }
-        ]
-      }
-    ]
+    {
+      "name": "Alta rápida",
+      "short_name": "Alta rápida",
+      "description": "Registrar un gasto o ingreso en segundos",
+      "url": "/alta-rapida",
+      "icons": [
+        {
+          "src": "icons/icon-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Nuevo gasto",
+      "short_name": "Gasto",
+      "description": "Abrir el formulario de nuevo gasto (con escaneo de ticket)",
+      "url": "/gastos?nuevo=1",
+      "icons": [
+        {
+          "src": "icons/icon-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Nuevo ingreso",
+      "short_name": "Ingreso",
+      "description": "Abrir el formulario de nuevo ingreso",
+      "url": "/ingresos?nuevo=1",
+      "icons": [
+        {
+          "src": "icons/icon-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Nuevos del banco",
+      "short_name": "Banco",
+      "description": "Revisar los movimientos que han llegado del banco",
+      "url": "/movimientos/banco",
+      "icons": [
+        {
+          "src": "icons/icon-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "display_override": [
+    "standalone"
+  ],
+  "categories": [
+    "finance",
+    "productivity"
+  ]
 }

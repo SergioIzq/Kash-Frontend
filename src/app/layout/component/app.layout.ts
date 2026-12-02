@@ -1,4 +1,4 @@
-import { Component, Renderer2, ViewChild } from '@angular/core';
+import { Component, DestroyRef, Renderer2, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { NavigationEnd, Router, RouterModule } from '@angular/router';
 import { filter, Subscription } from 'rxjs';
@@ -9,14 +9,19 @@ import { DeshacerToastComponent } from '@/shared/components/deshacer-toast.compo
 import { NuevaVersionToastComponent } from '@/shared/components/nueva-version-toast.component';
 import { AppAtajos } from './app.atajos';
 import { LayoutService } from '../service/layout.service';
+import { MobileUxService } from '../service/mobile-ux.service';
+import { AppTabbar } from './app.tabbar';
+import { AppPullToRefresh } from './app.pull-to-refresh';
 
 @Component({
     selector: 'app-layout',
     standalone: true,
-    imports: [CommonModule, AppTopbar, AppSidebar, RouterModule, AppFooter, DeshacerToastComponent, NuevaVersionToastComponent, AppAtajos],
+    imports: [CommonModule, AppTopbar, AppSidebar, RouterModule, AppFooter, DeshacerToastComponent, NuevaVersionToastComponent, AppAtajos, AppTabbar, AppPullToRefresh],
     template: `<div class="layout-wrapper" [ngClass]="containerClass">
         <app-topbar></app-topbar>
         <app-sidebar></app-sidebar>
+        <app-pull-to-refresh />
+        <app-tabbar />
         <div class="layout-main-container">
             <div class="layout-main">
                 <router-outlet></router-outlet>
@@ -43,6 +48,8 @@ export class AppLayout {
         public renderer: Renderer2,
         public router: Router
     ) {
+        inject(MobileUxService).iniciar(inject(DestroyRef));
+
         this.overlayMenuOpenSubscription = this.layoutService.overlayOpen$.subscribe(() => {
             if (!this.menuOutsideClickListener) {
                 this.menuOutsideClickListener = this.renderer.listen('document', 'click', (event) => {
@@ -65,9 +72,10 @@ export class AppLayout {
     isOutsideClicked(event: MouseEvent) {
         const sidebarEl = document.querySelector('.layout-sidebar');
         const topbarEl = document.querySelector('.layout-menu-button');
+        const tabbarMasEl = document.querySelector('.kash-tabbar-more');
         const eventTarget = event.target as Node;
 
-        return !(sidebarEl?.isSameNode(eventTarget) || sidebarEl?.contains(eventTarget) || topbarEl?.isSameNode(eventTarget) || topbarEl?.contains(eventTarget));
+        return !(sidebarEl?.contains(eventTarget) || topbarEl?.contains(eventTarget) || tabbarMasEl?.contains(eventTarget));
     }
 
     hideMenu() {

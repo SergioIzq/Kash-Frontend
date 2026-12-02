@@ -122,7 +122,7 @@ const ICONOS: Record<TipoNotificacion, string> = {
             <div class="flex items-center justify-between gap-2 mb-2 px-1">
                 <span class="font-semibold">Notificaciones</span>
                 <div class="flex items-center">
-                    <p-button icon="pi pi-refresh" [text]="true" [rounded]="true" size="small" severity="secondary" ariaLabel="Actualizar notificaciones" [loading]="servicio.cargando()" (onClick)="servicio.refrescar()" />
+                    <p-button icon="pi pi-refresh" [text]="true" [rounded]="true" size="small" severity="secondary" ariaLabel="Actualizar notificaciones" [loading]="servicio.cargando()" (onClick)="servicio.refrescar(true)" />
                     @if (servicio.noLeidas()) {
                         <p-button label="Marcar todo leído" [text]="true" size="small" (onClick)="servicio.marcarTodasLeidas()" />
                     }

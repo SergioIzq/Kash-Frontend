@@ -12,7 +12,7 @@ import { SelectModule } from 'primeng/select';
 import { AutoCompleteModule, AutoCompleteCompleteEvent } from 'primeng/autocomplete';
 import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
-import { ProgressSpinnerModule } from 'primeng/progressspinner';
+import { ImportProgressComponent } from '@/shared/components/import-progress.component';
 import { TooltipModule } from 'primeng/tooltip';
 
 import { MovimientoService } from '@/core/services/api/movimiento.service';
@@ -73,7 +73,7 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
         AutoCompleteModule,
         TableModule,
         TagModule,
-        ProgressSpinnerModule,
+        ImportProgressComponent,
         TooltipModule
     ],
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -124,7 +124,7 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
     `],
     template: `
         <div class="card">
-            <div class="flex align-items-center gap-3 mb-1">
+            <div class="flex items-center gap-3 mb-1">
                 <i class="pi pi-upload text-primary text-2xl"></i>
                 <span class="font-bold text-2xl">Importar movimientos del banco</span>
             </div>
@@ -160,7 +160,7 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
                             }
                         </small>
                         @if (avisoPerfil()) {
-                            <div class="flex align-items-center gap-2 text-sm text-primary mt-2">
+                            <div class="flex items-center gap-2 text-sm text-primary mt-2">
                                 <i class="pi pi-bookmark-fill"></i> {{ avisoPerfil() }}
                             </div>
                         }
@@ -210,7 +210,7 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
                         }
 
                         @if (fileError()) {
-                            <div class="flex align-items-center gap-2 text-red-500 text-sm mt-2">
+                            <div class="flex items-center gap-2 text-red-500 text-sm mt-2">
                                 <i class="pi pi-exclamation-circle"></i> {{ fileError() }}
                             </div>
                         }
@@ -394,7 +394,7 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
                     </div>
 
                     @if (importError()) {
-                        <div class="flex align-items-center gap-2 text-red-500 text-sm">
+                        <div class="flex items-center gap-2 text-red-500 text-sm">
                             <i class="pi pi-exclamation-triangle"></i> {{ importError() }}
                         </div>
                     }
@@ -408,11 +408,12 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
 
             <!-- ── Paso 2: previsualizando ────────────────────────── -->
             @if (step() === 'previewing') {
-                <div class="flex flex-col align-items-center justify-center gap-4 py-16">
-                    <p-progressspinner strokeWidth="4" styleClass="w-16 h-16" />
-                    <p class="font-semibold text-xl text-center m-0">Analizando {{ selectedFiles().length }} archivo(s)…</p>
-                    <p class="text-500 m-0 text-sm text-center">Preparando la previsualización de tus movimientos.</p>
-                </div>
+                <app-import-progress class="compact"
+                    [titulo]="selectedFiles().length > 1 ? 'Analizando ' + selectedFiles().length + ' extractos' : 'Analizando tu extracto'"
+                    [archivos]="nombresArchivos()"
+                    [fases]="['Leyendo los movimientos', 'Aplicando tus reglas de categorías', 'Buscando posibles duplicados', 'Preparando la revisión']"
+                    nota="Todavía no se crea nada: antes podrás revisarlo todo."
+                />
             }
 
             <!-- ── Paso 3: revisión ───────────────────────────────── -->
@@ -452,7 +453,7 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
                                     <span class="text-500">({{ c.neto >= 0 ? '+' : '' }}{{ c.neto | number:'1.2-2':'es-ES' }} €{{ saldoYaIncluido() ? ', no se aplica' : '' }})</span>
                                 </div>
                             }
-                            <div class="flex align-items-start gap-2">
+                            <div class="flex items-start gap-2">
                                 <p-checkbox [binary]="true" inputId="saldoYaIncluido"
                                     [ngModel]="saldoYaIncluido()" (ngModelChange)="saldoYaIncluido.set($event)" />
                                 <label for="saldoYaIncluido" class="text-sm">
@@ -465,7 +466,7 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
 
                     @if (parseErrores.length > 0) {
                         <div class="surface-50 border-round p-2 text-sm text-700">
-                            <div class="flex gap-2 align-items-center">
+                            <div class="flex gap-2 items-center">
                                 <i class="pi pi-exclamation-triangle text-orange-400"></i>
                                 {{ parseErrores.length }} línea(s) de los ficheros no se pudieron leer y se han omitido.
                                 <p-button [label]="verErroresLectura() ? 'Ocultar' : 'Ver cuáles'" [text]="true" size="small"
@@ -496,7 +497,7 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
                                 Haz clic en las filas, usa Ctrl/Cmd para alternar y Shift para seleccionar rangos.
                             }
                         </div>
-                        <div class="flex flex-wrap gap-2 align-items-center">
+                        <div class="flex flex-wrap gap-2 items-center">
                             <p-button label="Incluir" icon="pi pi-check" size="small"
                                 [disabled]="selectedReviewRows.length === 0" (onClick)="aplicarSeleccionadas(true)" />
                             <p-button label="Excluir" icon="pi pi-ban" severity="secondary" size="small"
@@ -505,7 +506,7 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
                                 [disabled]="selectedReviewRows.length === 0" (onClick)="setTipoSeleccionadas('gasto')" />
                             <p-button label="Ingreso" size="small" severity="success" [outlined]="true"
                                 [disabled]="selectedReviewRows.length === 0" (onClick)="setTipoSeleccionadas('ingreso')" />
-                            <div class="flex gap-1 align-items-center celda-ac" style="min-width:14rem">
+                            <div class="flex gap-1 items-center celda-ac" style="min-width:14rem">
                                 <p-autoComplete [(ngModel)]="categoriaLote" [suggestions]="sugerencias()"
                                     (completeMethod)="filtrar($event, categorias())" placeholder="Categoría para las seleccionadas"
                                     [disabled]="selectedReviewRows.length === 0" appendTo="body" class="flex-1" />
@@ -526,7 +527,7 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
                                 <strong>{{ filaRegla()?.categoriaNombre }}</strong> / {{ filaRegla()?.conceptoNombre }}.
                                 Recorta las partes que cambian cada mes (fechas, referencias).
                             </small>
-                            <div class="flex gap-2 align-items-center">
+                            <div class="flex gap-2 items-center">
                                 <input pInputText class="flex-1" [ngModel]="patronRegla()" (ngModelChange)="patronRegla.set($event)" />
                                 <p-button label="Crear" icon="pi pi-check" size="small" [loading]="creandoRegla()"
                                     [disabled]="!patronRegla()?.trim()" (onClick)="crearRegla()" />
@@ -536,7 +537,7 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
                     }
 
                     @if (mensajeRevision()) {
-                        <div class="flex align-items-center gap-2 text-sm text-primary">
+                        <div class="flex items-center gap-2 text-sm text-primary">
                             <i class="pi pi-info-circle"></i> {{ mensajeRevision() }}
                         </div>
                     }
@@ -562,7 +563,7 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
                             <tr [class.dup-row]="row.esDuplicado" [class.selected-row]="isSelected(row)"
                                 (click)="onRowClick(row, $event)">
                                 <td>
-                                    <div class="flex align-items-center gap-1">
+                                    <div class="flex items-center gap-1">
                                         <p-checkbox [binary]="true"
                                             [ngModel]="row.incluir"
                                             (onChange)="setIncluir(row, $event.checked ?? false)"
@@ -587,7 +588,7 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
                                         styleClass="w-full" inputStyleClass="w-full" />
                                 </td>
                                 <td class="celda-ac">
-                                    <div class="flex align-items-center gap-1">
+                                    <div class="flex items-center gap-1">
                                         <p-autoComplete [(ngModel)]="row.categoriaNombre" [suggestions]="sugerencias()"
                                             (completeMethod)="filtrar($event, categorias())" appendTo="body" class="flex-1" />
                                         @if (row.reglaAplicada) {
@@ -626,7 +627,7 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
                     </p-table>
 
                     @if (importError()) {
-                        <div class="flex align-items-center gap-2 text-red-500 text-sm">
+                        <div class="flex items-center gap-2 text-red-500 text-sm">
                             <i class="pi pi-exclamation-triangle"></i> {{ importError() }}
                         </div>
                     }
@@ -641,10 +642,12 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
 
             <!-- ── Paso 4: confirmando ────────────────────────────── -->
             @if (step() === 'confirming') {
-                <div class="flex flex-col align-items-center justify-center gap-4 py-16">
-                    <p-progressspinner strokeWidth="4" styleClass="w-16 h-16" />
-                    <p class="font-semibold text-xl text-center m-0">Creando los movimientos…</p>
-                </div>
+                <app-import-progress class="compact"
+                    [titulo]="'Creando ' + incluidos + ' movimientos'"
+                    [archivos]="nombresArchivos()"
+                    [fases]="['Creando categorías y conceptos nuevos', 'Registrando gastos e ingresos', 'Actualizando el saldo de las cuentas']"
+                    nota="Puede tardar unos segundos. No cierres esta página."
+                />
             }
 
             <!-- ── Paso 5: resultado ──────────────────────────────── -->
@@ -669,12 +672,12 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
                     </div>
 
                     @if (deshecho()) {
-                        <div class="surface-50 border-round p-3 flex gap-3 align-items-center">
+                        <div class="surface-50 border-round p-3 flex gap-3 items-center">
                             <i class="pi pi-undo text-primary text-xl"></i>
                             <span class="text-700 text-sm">{{ mensajeDeshacer() }}</span>
                         </div>
                     } @else if (totalCreados() > 0) {
-                        <div class="surface-50 border-round p-3 flex flex-wrap gap-3 align-items-center">
+                        <div class="surface-50 border-round p-3 flex flex-wrap gap-3 items-center">
                             <i class="pi pi-check-circle text-green-500 text-xl"></i>
                             <span class="text-700 text-sm flex-1">Se han creado {{ totalCreados() }} movimientos correctamente.</span>
                             <p-button [label]="verImportados() ? 'Ocultar movimientos' : 'Ver movimientos importados'" icon="pi pi-list"
@@ -707,7 +710,7 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
 
                         @if (puedeDeshacer()) {
                             @if (confirmandoDeshacer()) {
-                                <div class="border-round p-3 border-1 border-red-300 flex flex-wrap gap-2 align-items-center">
+                                <div class="border-round p-3 border-1 border-red-300 flex flex-wrap gap-2 items-center">
                                     <i class="pi pi-exclamation-triangle text-red-500"></i>
                                     <span class="text-sm flex-1">Se borrarán los {{ totalCreados() }} movimientos que acabas de importar{{ importadoConSaldoIncluido ? ' (el saldo no cambiará)' : ' y se revertirá su efecto en el saldo' }}.</span>
                                     <p-button label="Sí, deshacer" severity="danger" size="small" [loading]="deshaciendo()" (onClick)="deshacerImportacion()" />
@@ -761,6 +764,7 @@ export class ImportarMovimientosPage {
     // ── Estado ──────────────────────────────────────────────
     step = signal<Step>('form');
     selectedFiles = signal<File[]>([]);
+    nombresArchivos = computed(() => this.selectedFiles().map((f) => f.name));
     isDragOver = signal(false);
     fileError = signal<string | null>(null);
     importError = signal<string | null>(null);

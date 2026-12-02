@@ -47,7 +47,7 @@ import { BasePageComponent, BasePageTemplateComponent } from '@sergioizq/ngx-cru
                                     pInputText
                                     id="nombre"
                                     formControlName="nombre"
-                                    type="text"
+                                    type="text" autocomplete="given-name" enterkeyhint="next"
                                     placeholder="Tu nombre"
                                     class="w-full"
                                     [ngClass]="{ 'ng-invalid ng-dirty': registerForm.get('nombre')?.touched && registerForm.get('nombre')?.invalid }"
@@ -62,7 +62,7 @@ import { BasePageComponent, BasePageTemplateComponent } from '@sergioizq/ngx-cru
 
                             <div>
                                 <label for="apellidos" class="block text-surface-900 dark:text-surface-0 font-medium text-xl mb-2">Apellidos <span class="text-muted-color text-sm">(opcional)</span></label>
-                                <input pInputText id="apellidos" formControlName="apellidos" type="text" placeholder="Tus apellidos" class="w-full" />
+                                <input pInputText id="apellidos" formControlName="apellidos" type="text" autocomplete="family-name" enterkeyhint="next" placeholder="Tus apellidos" class="w-full" />
                             </div>
 
                             <div>
@@ -71,7 +71,7 @@ import { BasePageComponent, BasePageTemplateComponent } from '@sergioizq/ngx-cru
                                     pInputText
                                     id="correo"
                                     formControlName="correo"
-                                    type="text"
+                                    type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" enterkeyhint="next"
                                     placeholder="tu@correo.com"
                                     class="w-full"
                                     [ngClass]="{ 'ng-invalid ng-dirty': registerForm.get('correo')?.touched && registerForm.get('correo')?.invalid }"
@@ -88,6 +88,7 @@ import { BasePageComponent, BasePageTemplateComponent } from '@sergioizq/ngx-cru
                                 <label for="password" class="block text-surface-900 dark:text-surface-0 font-medium text-xl mb-2">Contraseña</label>
                                 <p-password
                                     id="password"
+                                    autocomplete="new-password"
                                     formControlName="password"
                                     placeholder="Mínimo 6 caracteres"
                                     [toggleMask]="true"

@@ -1,4 +1,4 @@
-import { Component, inject, ChangeDetectionStrategy, computed, effect, signal, untracked } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy, computed, effect, signal, untracked } from '@angular/core';
 import { BandejaBancoService, haceCuanto } from '@/core/services/bandeja-banco.service';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
@@ -19,7 +19,6 @@ import { SelectButtonModule } from 'primeng/selectbutton';
 import { DatePickerModule } from 'primeng/datepicker';
 import { MultiSelectModule } from 'primeng/multiselect';
 import { Gasto } from '@/core/models';
-import { GastoService } from '@/core/services/api/gasto.service';
 import { MovimientoExtra, MovimientoExtraService } from '@/core/services/api/movimiento-extra.service';
 import { esCategoriaInversion, fechaIsoLocal } from '@/shared/utils/prevision.util';
 import { SkeletonModule } from 'primeng/skeleton';
@@ -349,7 +348,6 @@ export class DashboardPage extends BasePageComponent {
     private readonly objetivoService = inject(ObjetivoService);
     private readonly marketData = inject(MarketDataService);
     private readonly layout = inject(LayoutService);
-    private readonly gastoService = inject(GastoService);
     private readonly extraService = inject(MovimientoExtraService);
     readonly bandeja = inject(BandejaBancoService);
     readonly haceCuanto = haceCuanto;
@@ -489,8 +487,10 @@ export class DashboardPage extends BasePageComponent {
 
     private cargarGastosPeriodo([desde, hasta]: [Date, Date]): void {
         this.gastosPeriodo.set(null);
-        firstValueFrom(this.gastoService.getGastosPorPeriodo(fechaIsoLocal(desde), fechaIsoLocal(hasta)))
-            .then((r) => this.gastosPeriodo.set(r.pagina?.items ?? []))
+        // Si el periodo cae en los últimos meses, sale de los gastos que ya pide la planificación.
+        this.planificacion
+            .gastosPeriodo(desde, hasta)
+            .then((items) => this.gastosPeriodo.set(items))
             .catch(() => this.gastosPeriodo.set([]));
         this.extraService.porMovimiento('gasto').then((m) => this.extrasGasto.set(m)).catch(() => undefined);
     }

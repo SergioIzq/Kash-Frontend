@@ -1,0 +1,390 @@
+// ---------------------------------------------------------------------------------------------------------------------
+// Móvil con aspecto de app nativa: barra de pestañas, hojas inferiores, gestos y respuesta al tocar.
+// ---------------------------------------------------------------------------------------------------------------------
+
+:root {
+    --kash-tabbar-h: 3.75rem;
+}
+
+// ---------------------------------------------------------------------------
+// Barra de pestañas inferior (≤ 991px, donde el menú lateral es superpuesto)
+// ---------------------------------------------------------------------------
+.kash-tabbar {
+    display: none;
+}
+
+@media (max-width: 991px) {
+    .kash-tabbar {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 1000;
+        display: flex;
+        align-items: stretch;
+        height: calc(var(--kash-tabbar-h) + env(safe-area-inset-bottom));
+        padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+        border-top: 1px solid var(--surface-border);
+        background: color-mix(in srgb, var(--surface-card) 86%, transparent);
+        -webkit-backdrop-filter: blur(18px) saturate(180%);
+        backdrop-filter: blur(18px) saturate(180%);
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+    }
+
+    .kash-tab {
+        flex: 1 1 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.2rem;
+        min-width: 0;
+        padding: 0;
+        border: none;
+        background: none;
+        font: inherit;
+        font-size: 0.68rem;
+        font-weight: 500;
+        color: var(--text-color-secondary);
+        cursor: pointer;
+        transition:
+            color var(--kash-motion-fast) ease-out,
+            transform var(--kash-motion-fast) ease-out;
+
+        i {
+            font-size: 1.25rem;
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--primary-color);
+            outline-offset: -4px;
+            border-radius: 0.75rem;
+        }
+
+        &:active {
+            transform: scale(0.92);
+        }
+    }
+
+    .kash-tab-active {
+        color: var(--primary-color);
+        font-weight: 600;
+    }
+
+    .kash-tab-nuevo-btn {
+        display: grid;
+        place-items: center;
+        width: 2.9rem;
+        height: 2.9rem;
+        border-radius: 50%;
+        color: var(--primary-contrast-color, #fff);
+        background: var(--primary-color);
+        box-shadow: 0 4px 14px color-mix(in srgb, var(--primary-color) 40%, transparent);
+
+        i {
+            font-size: 1.2rem;
+        }
+    }
+
+    .kash-tab-dot {
+        position: absolute;
+        top: -2px;
+        right: -6px;
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 50%;
+        background: var(--p-red-500);
+        box-shadow: 0 0 0 2px var(--surface-card);
+    }
+
+    // El menú y el "+" de la barra superior ya están en las pestañas.
+    .layout-topbar {
+        .layout-menu-button,
+        .kash-topbar-alta {
+            display: none;
+        }
+    }
+
+    // Hueco para la barra de pestañas.
+    .layout-wrapper .layout-main-container {
+        padding-bottom: calc(var(--kash-tabbar-h) + env(safe-area-inset-bottom));
+    }
+
+    // El menú lateral ocupa la pantalla completa: respeta la barra de estado y no queda bajo las pestañas.
+    .layout-wrapper .layout-sidebar {
+        padding-top: calc(0.5rem + env(safe-area-inset-top));
+        padding-bottom: calc(var(--kash-tabbar-h) + 1rem + env(safe-area-inset-bottom));
+        padding-left: max(1.5rem, env(safe-area-inset-left));
+    }
+
+    // El botón flotante "Nuevo" de cada listado lo sustituye el "+" central (que lo pulsa por código): un solo
+    // botón de crear, siempre en el mismo sitio. `body` gana a la regla .kash-fab de styles.scss, que va después.
+    body .kash-fab {
+        display: none;
+    }
+
+    // Avisos inferiores por encima de las pestañas.
+    .p-toast.p-toast-bottom-center,
+    .p-toast.p-toast-bottom-left,
+    .p-toast.p-toast-bottom-right {
+        bottom: calc(var(--kash-tabbar-h) + 0.75rem + env(safe-area-inset-bottom)) !important;
+    }
+}
+
+@media print {
+    .kash-tabbar,
+    .kash-ptr {
+        display: none !important;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Diálogos como hoja inferior (≤ 767px)
+// ---------------------------------------------------------------------------
+@media (max-width: 767px) {
+    .p-dialog-mask:not(.p-dialog-top):not(.p-dialog-left):not(.p-dialog-right):not(.p-dialog-topleft):not(.p-dialog-topright) {
+        align-items: flex-end !important;
+        justify-content: center !important;
+    }
+
+    .p-dialog-mask .p-dialog:not(.p-dialog-maximized) {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        max-height: calc(100dvh - env(safe-area-inset-top) - 1rem) !important;
+        margin: 0 !important;
+        border-bottom: none;
+        border-radius: 1.25rem 1.25rem 0 0;
+        padding-bottom: env(safe-area-inset-bottom);
+        box-shadow: 0 -8px 30px rgb(15 23 42 / 18%);
+
+        > .p-dialog-header {
+            position: relative;
+            padding-top: 1.6rem;
+            touch-action: none; // el arrastre de la cabecera cierra la hoja, no hace scroll
+
+            // Asa para indicar que se puede arrastrar hacia abajo.
+            &::before {
+                content: '';
+                position: absolute;
+                top: 0.55rem;
+                left: 50%;
+                width: 2.5rem;
+                height: 0.3rem;
+                border-radius: 999px;
+                background: var(--surface-border);
+                transform: translateX(-50%);
+            }
+        }
+
+        > .p-dialog-content {
+            overscroll-behavior: contain;
+        }
+
+        // Botones del pie a lo ancho y fáciles de pulsar.
+        > .p-dialog-footer {
+            flex-wrap: wrap;
+
+            .p-button {
+                flex: 1 1 0;
+                min-height: 2.75rem;
+            }
+        }
+
+        &.p-dialog-enter-active {
+            animation: kash-sheet-in 280ms var(--kash-motion-easing);
+        }
+
+        &.p-dialog-leave-active {
+            animation: kash-sheet-out 200ms ease-in forwards;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Formularios en panel lateral (p-drawer position="right") como hoja inferior alta (≤ 767px)
+// En iOS/Android, entrar desde la derecha significa "navegar más adentro"; crear o editar algo se presenta
+// como una hoja que sube desde abajo, a mano del pulgar, y que se cierra arrastrándola hacia abajo.
+// ---------------------------------------------------------------------------
+@media (max-width: 767px) {
+    .p-drawer.p-drawer-right {
+        top: auto !important;
+        right: 0 !important;
+        bottom: 0 !important;
+        left: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        height: calc(100dvh - env(safe-area-inset-top) - 0.75rem) !important;
+        border-width: 1px 0 0 0;
+        border-radius: 1.25rem 1.25rem 0 0;
+        padding-bottom: env(safe-area-inset-bottom);
+        box-shadow: 0 -8px 30px rgb(15 23 42 / 18%);
+        overflow: hidden;
+
+        > .p-drawer-header {
+            position: relative;
+            padding-top: 1.6rem;
+            touch-action: none;
+
+            &::before {
+                content: '';
+                position: absolute;
+                top: 0.55rem;
+                left: 50%;
+                width: 2.5rem;
+                height: 0.3rem;
+                border-radius: 999px;
+                background: var(--surface-border);
+                transform: translateX(-50%);
+            }
+        }
+
+        > .p-drawer-content {
+            overscroll-behavior: contain;
+        }
+
+        &.p-drawer-enter-right {
+            animation: kash-sheet-in 320ms var(--kash-motion-easing);
+        }
+
+        &.p-drawer-leave-right {
+            animation: kash-sheet-out 220ms ease-in forwards;
+        }
+    }
+}
+
+@keyframes kash-sheet-in {
+    from {
+        transform: translateY(100%);
+    }
+}
+
+@keyframes kash-sheet-out {
+    to {
+        transform: translateY(100%);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Pantallas táctiles: respuesta al pulsar y nada de selección de texto en la interfaz
+// ---------------------------------------------------------------------------
+@media (pointer: coarse) {
+    .p-button,
+    .layout-topbar-action,
+    .kash-list-item,
+    .kash-motion-card,
+    .kash-dash-kpi {
+        transition-property: transform, background-color, border-color, outline-color, box-shadow, color, opacity;
+        transition-duration: var(--kash-motion-fast);
+        transition-timing-function: ease-out;
+    }
+
+    .p-button:not(:disabled):active,
+    .layout-topbar-action:active {
+        transform: scale(0.94);
+    }
+
+    .kash-list-item:active,
+    .kash-motion-card:active {
+        transform: scale(0.985);
+    }
+
+    // Controles de la interfaz: sin seleccionar texto ni menú de "copiar" al mantener pulsado.
+    // Los campos y el contenido (cifras, descripciones) siguen siendo seleccionables.
+    .layout-topbar,
+    .layout-sidebar,
+    .p-button,
+    .p-tabs,
+    .p-tablist,
+    .p-selectbutton,
+    .p-togglebutton,
+    .p-paginator,
+    .p-menu,
+    .p-dialog-header,
+    .kash-list-item,
+    .kash-chip,
+    .kash-fab {
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+    }
+}
+
+// App instalada: sin el rebote / recarga nativos (los sustituye <app-pull-to-refresh>).
+@media (display-mode: standalone) {
+    html,
+    body {
+        overscroll-behavior-y: none;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Arrastrar para recargar
+// ---------------------------------------------------------------------------
+.kash-ptr {
+    position: fixed;
+    top: calc(4rem + env(safe-area-inset-top) - 2.75rem);
+    left: 50%;
+    z-index: 996; // por debajo de la barra superior: sale de detrás de ella
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    color: var(--primary-color);
+    background: var(--surface-card);
+    box-shadow: 0 4px 14px rgb(15 23 42 / 15%);
+    opacity: 0;
+    pointer-events: none;
+
+    i {
+        font-size: 1.1rem;
+        transition: transform var(--kash-motion-standard) ease-out;
+    }
+
+    &.kash-ptr-soltando {
+        transition:
+            transform 250ms var(--kash-motion-easing),
+            opacity 250ms ease-out;
+    }
+
+    &.kash-ptr-listo,
+    &.kash-ptr-cargando {
+        color: var(--primary-contrast-color, #fff);
+        background: var(--primary-color);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Deslizar fila para eliminar (directiva kashSwipeEliminar)
+// ---------------------------------------------------------------------------
+.kash-swipe-fondo {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding-right: 1.25rem;
+    border-radius: 0.5rem;
+    font-weight: 600;
+    font-size: 0.875rem;
+    color: #fff;
+    background: var(--p-red-400);
+    transition: background-color var(--kash-motion-fast) ease-out;
+    pointer-events: none;
+
+    i {
+        font-size: 1.1rem;
+        transition: transform var(--kash-motion-standard) var(--kash-motion-easing);
+    }
+
+    &.kash-swipe-listo {
+        background: var(--p-red-600);
+
+        i {
+            transform: scale(1.25);
+        }
+    }
+}

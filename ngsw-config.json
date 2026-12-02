@@ -12,7 +12,9 @@
           "/manifest.webmanifest",
           "/*.css",
           "/*.js",
-          "/*.(svg|cur|jpg|jpeg|png|webp|gif|otf|ttf|woff|woff2|ani)" 
+          "/*.(svg|cur|jpg|jpeg|png|webp|gif|otf|ttf|woff|woff2|ani)",
+          "/media/inter-latin-*.woff2",
+          "/media/primeicons-*.woff2"
         ]
       }
     },
@@ -23,7 +25,8 @@
       "resources": {
         "files": [
           "/assets/**",
-          "!/assets/icons/**" 
+          "!/assets/icons/**",
+          "/media/**"
         ]
       }
     },
@@ -32,7 +35,7 @@
       "installMode": "prefetch",
       "resources": {
         "files": [
-          "/assets/icons/**" 
+          "/assets/icons/**"
         ]
       }
     }
@@ -41,18 +44,63 @@
     {
       "name": "catalogos-api",
       "urls": [
-        "/api/categorias",
-        "/api/conceptos",
-        "/api/formas-pago",
-        "/api/cuentas",
-        "/api/personas",
-        "/api/clientes"
+        "https://kashbackend.sergioizq.com/api/categorias*",
+        "https://kashbackend.sergioizq.com/api/categorias/**",
+        "https://kashbackend.sergioizq.com/api/conceptos*",
+        "https://kashbackend.sergioizq.com/api/conceptos/**",
+        "https://kashbackend.sergioizq.com/api/formas-pago*",
+        "https://kashbackend.sergioizq.com/api/formas-pago/**",
+        "https://kashbackend.sergioizq.com/api/cuentas*",
+        "https://kashbackend.sergioizq.com/api/cuentas/**",
+        "https://kashbackend.sergioizq.com/api/personas*",
+        "https://kashbackend.sergioizq.com/api/personas/**",
+        "https://kashbackend.sergioizq.com/api/clientes*",
+        "https://kashbackend.sergioizq.com/api/clientes/**",
+        "https://kashbackend.sergioizq.com/api/proveedores*",
+        "https://kashbackend.sergioizq.com/api/proveedores/**",
+        "https://kashbackend.sergioizq.com/api/etiquetas*",
+        "https://kashbackend.sergioizq.com/api/etiquetas/**"
       ],
       "cacheConfig": {
         "strategy": "freshness",
-        "maxSize": 100,
-        "maxAge": "1d",
-        "timeout": "5s"
+        "maxSize": 200,
+        "maxAge": "7d",
+        "timeout": "4s"
+      }
+    },
+    {
+      "name": "datos-api",
+      "urls": [
+        "https://kashbackend.sergioizq.com/api/dashboard*",
+        "https://kashbackend.sergioizq.com/api/dashboard/**",
+        "https://kashbackend.sergioizq.com/api/gastos*",
+        "https://kashbackend.sergioizq.com/api/gastos/**",
+        "https://kashbackend.sergioizq.com/api/ingresos*",
+        "https://kashbackend.sergioizq.com/api/ingresos/**",
+        "https://kashbackend.sergioizq.com/api/traspasos*",
+        "https://kashbackend.sergioizq.com/api/traspasos/**",
+        "https://kashbackend.sergioizq.com/api/gastos-programados*",
+        "https://kashbackend.sergioizq.com/api/gastos-programados/**",
+        "https://kashbackend.sergioizq.com/api/ingresos-programados*",
+        "https://kashbackend.sergioizq.com/api/ingresos-programados/**",
+        "https://kashbackend.sergioizq.com/api/traspasos-programados*",
+        "https://kashbackend.sergioizq.com/api/traspasos-programados/**",
+        "https://kashbackend.sergioizq.com/api/presupuestos*",
+        "https://kashbackend.sergioizq.com/api/presupuestos/**",
+        "https://kashbackend.sergioizq.com/api/objetivos*",
+        "https://kashbackend.sergioizq.com/api/objetivos/**",
+        "https://kashbackend.sergioizq.com/api/inversiones*",
+        "https://kashbackend.sergioizq.com/api/inversiones/**",
+        "https://kashbackend.sergioizq.com/api/reportes*",
+        "https://kashbackend.sergioizq.com/api/reportes/**",
+        "https://kashbackend.sergioizq.com/api/compartidos*",
+        "https://kashbackend.sergioizq.com/api/compartidos/**"
+      ],
+      "cacheConfig": {
+        "strategy": "freshness",
+        "maxSize": 300,
+        "maxAge": "7d",
+        "timeout": "4s"
       }
     }
   ],

@@ -1,3 +1,5 @@
+import { SwipeEliminarDirective } from '@/shared/directives/swipe-eliminar.directive';
+import { alArrastrarParaRecargar } from '@/layout/service/pull-to-refresh.service';
 import { Component, inject, ChangeDetectionStrategy, ViewChild } from '@angular/core';
 import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { CommonModule } from '@angular/common';
@@ -25,7 +27,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 @Component({
     selector: 'app-ingresos-programados-list-page',
     standalone: true,
-    imports: [EmptyStateComponent, CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, TagModule, DataViewModule, TooltipModule, BasePageTemplateComponent, IngresoProgramadoFormModalComponent, HelpGlossaryComponent, HideAmountPipe],
+    imports: [SwipeEliminarDirective, EmptyStateComponent, CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, TagModule, DataViewModule, TooltipModule, BasePageTemplateComponent, IngresoProgramadoFormModalComponent, HelpGlossaryComponent, HideAmountPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     styles: [`
         /* Toolbar responsive en móvil */
@@ -173,7 +175,7 @@ import { ActivatedRoute, Router } from '@angular/router';
                         <ng-template #list let-ingresos>
                             <div class="kash-list">
                                 @for (ingreso of ingresos; track ingreso.id) {
-                                    <div class="kash-list-item" [class.opacity-60]="!ingreso.activo" role="button" tabindex="0" (click)="editIngreso(ingreso)" (keydown.enter)="editIngreso(ingreso)">
+                                    <div class="kash-list-item" [class.opacity-60]="!ingreso.activo" role="button" tabindex="0" (click)="editIngreso(ingreso)" (keydown.enter)="editIngreso(ingreso)" (kashSwipeEliminar)="deleteIngreso(ingreso)">
                                         <div class="kash-list-icon kash-list-icon-ingreso"><i class="pi pi-sync"></i></div>
                                         <div class="flex-1 min-w-0">
                                             <div class="font-semibold text-900 truncate">{{ ingreso.conceptoNombre || 'Sin concepto' }}</div>
@@ -216,6 +218,9 @@ import { ActivatedRoute, Router } from '@angular/router';
     `
 })
 export class IngresosProgramadosListPage extends BasePageComponent {
+    /** Móvil (app instalada): tirar hacia abajo desde arriba recarga la lista. */
+    private readonly recargaTactil = alArrastrarParaRecargar(() => this.refreshTable());
+
     ingresosStore = inject(IngresosProgramadosStore);
     protected readonly layout = inject(LayoutService);
 
