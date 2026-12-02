@@ -32,6 +32,8 @@ export interface MovimientoPrevisto {
     tipo: 'gasto' | 'ingreso';
     concepto: string;
     importe: number;
+    /** Compra/venta de inversiones: mueve el saldo de la cuenta, pero no es gasto ni ingreso. */
+    inversion?: boolean;
 }
 
 export interface PrevisionMes {
@@ -208,9 +210,12 @@ export class PlanificacionService {
         ]);
 
         const saldoActual = cuentas.reduce((total, c) => total + (c.saldo || 0), 0);
-        const ingresosPrevistos = movimientos.filter((m) => m.tipo === 'ingreso').reduce((t, m) => t + m.importe, 0);
-        const gastosPrevistos = movimientos.filter((m) => m.tipo === 'gasto').reduce((t, m) => t + m.importe, 0);
-        return { saldoActual, ingresosPrevistos, gastosPrevistos, saldoPrevisto: saldoActual + ingresosPrevistos - gastosPrevistos, movimientos };
+        const suma = (tipo: 'gasto' | 'ingreso', soloConsumo: boolean) =>
+            movimientos.filter((m) => m.tipo === tipo && !(soloConsumo && m.inversion)).reduce((t, m) => t + m.importe, 0);
+        // El saldo previsto cuenta todo lo que entra y sale de las cuentas; los previstos (margen del mes) no
+        // cuentan las inversiones, igual que el dashboard no las cuenta una vez ejecutadas.
+        const saldoPrevisto = saldoActual + suma('ingreso', false) - suma('gasto', false);
+        return { saldoActual, ingresosPrevistos: suma('ingreso', true), gastosPrevistos: suma('gasto', true), saldoPrevisto, movimientos };
     }
 
     private async movimientosProgramados(desde: Date, hasta: Date): Promise<MovimientoPrevisto[]> {
@@ -223,12 +228,12 @@ export class PlanificacionService {
         const movimientos: MovimientoPrevisto[] = [];
         for (const g of gastosProg.filter((x) => x.activo)) {
             for (const fecha of ocurrenciasEnRango(g.fechaEjecucion, g.frecuencia, ahora, hasta)) {
-                movimientos.push({ fecha, tipo: 'gasto', concepto: g.conceptoNombre || g.descripcion || 'Gasto programado', importe: g.importe });
+                movimientos.push({ fecha, tipo: 'gasto', concepto: g.conceptoNombre || g.descripcion || 'Gasto programado', importe: g.importe, inversion: esCategoriaInversion(g.categoriaNombre) });
             }
         }
         for (const i of ingresosProg.filter((x) => x.activo)) {
             for (const fecha of ocurrenciasEnRango(i.fechaEjecucion, i.frecuencia, ahora, hasta)) {
-                movimientos.push({ fecha, tipo: 'ingreso', concepto: i.conceptoNombre || i.descripcion || 'Ingreso programado', importe: i.importe });
+                movimientos.push({ fecha, tipo: 'ingreso', concepto: i.conceptoNombre || i.descripcion || 'Ingreso programado', importe: i.importe, inversion: esCategoriaInversion(i.categoriaNombre) });
             }
         }
         return movimientos.sort((a, b) => a.fecha.getTime() - b.fecha.getTime());
