@@ -3,12 +3,15 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
+import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { DatePickerModule } from 'primeng/datepicker';
 import { ProgressBarModule } from 'primeng/progressbar';
 import { TooltipModule } from 'primeng/tooltip';
+import { SelectModule } from 'primeng/select';
+import { CuentaService } from '@/core/services/api/cuenta.service';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { BasePageTemplateComponent } from '@sergioizq/ngx-crud-ui';
 import { ObjetivoAhorro, ObjetivoService } from '@/core/services/api/objetivo.service';
@@ -21,12 +24,13 @@ interface Formulario {
     importeObjetivo: number | null;
     importeAhorrado: number | null;
     fechaLimite: Date | null;
+    cuentaId: string | null;
 }
 
 @Component({
     selector: 'app-objetivos-page',
     standalone: true,
-    imports: [CommonModule, FormsModule, ButtonModule, DialogModule, InputNumberModule, InputTextModule, DatePickerModule, ProgressBarModule, TooltipModule, BasePageTemplateComponent, HideAmountPipe],
+    imports: [CommonModule, FormsModule, ButtonModule, EmptyStateComponent, DialogModule, InputNumberModule, InputTextModule, DatePickerModule, ProgressBarModule, TooltipModule, SelectModule, BasePageTemplateComponent, HideAmountPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     styles: [
         `
@@ -44,7 +48,7 @@ interface Formulario {
                     </div>
                     <p-button label="Nuevo objetivo" icon="pi pi-plus" (onClick)="nuevo()" />
                 </div>
-                <p class="text-500 mt-0 mb-4">Ponte metas y ve apartando dinero para ellas. Te decimos cuánto tendrías que ahorrar al mes para llegar a tiempo.</p>
+                <p class="text-500 mt-0 mb-4">Ponte metas y ve apartando dinero para ellas. Te decimos cuánto tendrías que ahorrar al mes para llegar a tiempo. Si ligas una meta a una cuenta de ahorro, su progreso es el saldo de esa cuenta y se actualiza solo.</p>
 
                 @if (errorCarga()) {
                     <div class="surface-50 border-round p-3 mb-4 text-sm"><i class="pi pi-exclamation-triangle text-orange-500 mr-2"></i>{{ errorCarga() }}</div>
@@ -59,10 +63,13 @@ interface Formulario {
                                     @if (o.fechaLimite) {
                                         <div class="text-xs text-500">Para el {{ o.fechaLimite | date: 'dd/MM/yyyy' }}</div>
                                     }
+                                    @if (o.cuentaNombre) {
+                                        <div class="text-xs text-500"><i class="pi pi-wallet"></i> Saldo de {{ o.cuentaNombre }}</div>
+                                    }
                                 </div>
                                 <div class="flex gap-1">
-                                    <p-button icon="pi pi-pencil" [text]="true" [rounded]="true" pTooltip="Editar" (onClick)="editar(o)" />
-                                    <p-button icon="pi pi-trash" [text]="true" [rounded]="true" severity="danger" pTooltip="Eliminar" (onClick)="eliminar(o)" />
+                                    <p-button ariaLabel="Editar" icon="pi pi-pencil" [text]="true" [rounded]="true" pTooltip="Editar" (onClick)="editar(o)" />
+                                    <p-button ariaLabel="Eliminar" icon="pi pi-trash" [text]="true" [rounded]="true" severity="danger" pTooltip="Eliminar" (onClick)="eliminar(o)" />
                                 </div>
                             </div>
                             <p-progressbar [value]="progreso(o)" [showValue]="false" [styleClass]="progreso(o) >= 100 ? 'completado' : ''" />
@@ -75,15 +82,19 @@ interface Formulario {
                             } @else if (aportacionMensual(o); as mensual) {
                                 <div class="text-sm text-600 mt-2">Para llegar a tiempo: {{ mensual | hideAmount:'currency' }} al mes.</div>
                             }
+                            @if (!o.cuentaId) {
                             <div class="flex gap-2 mt-3 items-center">
                                 <p-inputnumber [ngModel]="aportaciones()[o.id] ?? null" (ngModelChange)="setAportacion(o.id, $event)" mode="currency" currency="EUR" locale="es-ES" placeholder="Importe" inputStyleClass="w-28" />
                                 <p-button label="Aportar" icon="pi pi-plus" size="small" [disabled]="!aportaciones()[o.id]" [loading]="aportando() === o.id" (onClick)="aportar(o, 1)" />
                                 <p-button label="Retirar" size="small" [text]="true" severity="secondary" [disabled]="!aportaciones()[o.id]" (onClick)="aportar(o, -1)" />
                             </div>
+                            }
                         </div>
                     } @empty {
                         @if (!cargando()) {
-                            <div class="col-span-2 text-center text-500 py-6">Aún no tienes objetivos. Crea el primero: un viaje, un coche, un colchón para imprevistos…</div>
+                            <app-empty-state class="col-span-2" icon="pi pi-flag" titulo="Aún no tienes objetivos" descripcion="Ponte una meta (un viaje, un coche, un colchón para imprevistos…) y sigue cuánto llevas ahorrado.">
+                                <p-button label="Nuevo objetivo" icon="pi pi-plus" (onClick)="nuevo()" />
+                            </app-empty-state>
                         }
                     }
                 </div>
@@ -95,15 +106,22 @@ interface Formulario {
                         <label class="text-sm font-semibold block mb-1">Nombre</label>
                         <input pInputText class="w-full" [ngModel]="form().nombre" (ngModelChange)="patch({ nombre: $event })" placeholder="Ej. Viaje a Japón" maxlength="100" />
                     </div>
+                    <div>
+                        <label class="text-sm font-semibold block mb-1">Cuenta de ahorro (opcional)</label>
+                        <p-select [options]="cuentas()" optionLabel="nombre" optionValue="id" [ngModel]="form().cuentaId" (ngModelChange)="patch({ cuentaId: $event ?? null })" [showClear]="true" placeholder="Sin cuenta: aporto a mano" styleClass="w-full" appendTo="body" />
+                        <small class="text-500">Con cuenta, lo ahorrado es su saldo y se actualiza solo (también con el banco vinculado).</small>
+                    </div>
                     <div class="grid grid-cols-2 gap-3">
                         <div>
                             <label class="text-sm font-semibold block mb-1">Meta</label>
                             <p-inputnumber [ngModel]="form().importeObjetivo" (ngModelChange)="patch({ importeObjetivo: $event })" mode="currency" currency="EUR" locale="es-ES" [min]="0" styleClass="w-full" inputStyleClass="w-full" />
                         </div>
-                        <div>
-                            <label class="text-sm font-semibold block mb-1">Ya ahorrado</label>
-                            <p-inputnumber [ngModel]="form().importeAhorrado" (ngModelChange)="patch({ importeAhorrado: $event })" mode="currency" currency="EUR" locale="es-ES" [min]="0" styleClass="w-full" inputStyleClass="w-full" />
-                        </div>
+                        @if (!form().cuentaId) {
+                            <div>
+                                <label class="text-sm font-semibold block mb-1">Ya ahorrado</label>
+                                <p-inputnumber [ngModel]="form().importeAhorrado" (ngModelChange)="patch({ importeAhorrado: $event })" mode="currency" currency="EUR" locale="es-ES" [min]="0" styleClass="w-full" inputStyleClass="w-full" />
+                            </div>
+                        }
                     </div>
                     <div>
                         <label class="text-sm font-semibold block mb-1">Fecha límite (opcional)</label>
@@ -122,6 +140,9 @@ export class ObjetivosPage {
     private readonly objetivoService = inject(ObjetivoService);
     private readonly messageService = inject(MessageService);
     private readonly confirmationService = inject(ConfirmationService);
+    private readonly cuentaService = inject(CuentaService);
+
+    cuentas = signal<{ id: string; nombre: string }[]>([]);
 
     objetivos = signal<ObjetivoAhorro[]>([]);
     cargando = signal(true);
@@ -134,6 +155,9 @@ export class ObjetivosPage {
 
     constructor() {
         this.cargar();
+        firstValueFrom(this.cuentaService.getCuentas(1, 1000))
+            .then((p) => this.cuentas.set((p.items ?? []).map((c) => ({ id: c.id, nombre: c.nombre }))))
+            .catch(() => undefined);
     }
 
     async cargar(): Promise<void> {
@@ -149,7 +173,7 @@ export class ObjetivosPage {
     }
 
     progreso(o: ObjetivoAhorro): number {
-        return Math.min(100, Math.round((o.importeAhorrado / o.importeObjetivo) * 100));
+        return Math.max(0, Math.min(100, Math.round((o.importeAhorrado / o.importeObjetivo) * 100)));
     }
 
     /** Lo que falta repartido entre los meses que quedan hasta la fecha límite (al menos uno). */
@@ -167,7 +191,7 @@ export class ObjetivosPage {
     }
 
     editar(o: ObjetivoAhorro): void {
-        this.form.set({ id: o.id, nombre: o.nombre, importeObjetivo: o.importeObjetivo, importeAhorrado: o.importeAhorrado, fechaLimite: o.fechaLimite ? new Date(o.fechaLimite) : null });
+        this.form.set({ id: o.id, nombre: o.nombre, importeObjetivo: o.importeObjetivo, importeAhorrado: o.importeAhorrado, fechaLimite: o.fechaLimite ? new Date(o.fechaLimite) : null, cuentaId: o.cuentaId ?? null });
         this.dialogo = true;
     }
 
@@ -185,7 +209,8 @@ export class ObjetivosPage {
             nombre: f.nombre.trim(),
             importeObjetivo: f.importeObjetivo ?? 0,
             importeAhorrado: f.importeAhorrado ?? 0,
-            fechaLimite: f.fechaLimite ? fechaIsoLocal(f.fechaLimite) : null
+            fechaLimite: f.fechaLimite ? fechaIsoLocal(f.fechaLimite) : null,
+            cuentaId: f.cuentaId
         };
         this.guardando.set(true);
         try {
@@ -239,6 +264,6 @@ export class ObjetivosPage {
     }
 
     private vacio(): Formulario {
-        return { id: null, nombre: '', importeObjetivo: null, importeAhorrado: 0, fechaLimite: null };
+        return { id: null, nombre: '', importeObjetivo: null, importeAhorrado: 0, fechaLimite: null, cuentaId: null };
     }
 }

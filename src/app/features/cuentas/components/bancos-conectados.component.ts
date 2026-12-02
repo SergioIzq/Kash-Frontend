@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, output, signal } from '@angular/core';
+import { PanelSkeletonComponent } from '@/shared/components/panel-skeleton.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
@@ -21,7 +22,7 @@ const COOLDOWN_SINCRONIZACION_MS = 15 * 60 * 1000;
 @Component({
     selector: 'app-bancos-conectados',
     standalone: true,
-    imports: [CommonModule, FormsModule, RouterModule, ButtonModule, SelectModule, DialogModule, TooltipModule, HideAmountPipe],
+    imports: [PanelSkeletonComponent, CommonModule, FormsModule, RouterModule, ButtonModule, SelectModule, DialogModule, TooltipModule, HideAmountPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <div class="kash-bancos mb-4">
@@ -33,7 +34,7 @@ const COOLDOWN_SINCRONIZACION_MS = 15 * 60 * 1000;
             </div>
 
             @if (cargando()) {
-                <span class="text-500 text-sm">Cargando…</span>
+                <app-panel-skeleton tipo="filas" [filas]="2" etiqueta="Cargando bancos conectados" />
             } @else if (!config()?.configurada) {
                 <div class="text-sm text-600 flex flex-wrap items-center gap-2">
                     Lee el saldo y los movimientos de tu banco automáticamente.
@@ -99,12 +100,16 @@ const COOLDOWN_SINCRONIZACION_MS = 15 * 60 * 1000;
                                         @if (cuadra(cb)) {
                                             <span class="kash-dash-ok text-sm justify-end"><i class="pi pi-check-circle"></i> Cuadra</span>
                                         } @else {
-                                            <button type="button" class="kash-descuadre" (click)="conciliar.emit({ cuentaKashId: cb.cuentaKashId, saldoBanco: cb.saldoBanco })" pTooltip="Revisar y ajustar en Kash">
+                                            @if (!cb.saldoFijado) {
+                                                <div class="text-xs text-500 mb-1">Tu saldo en Kash no coincide con el del banco</div>
+                                                <p-button label="Usar el del banco" size="small" [text]="true" [loading]="ajustando() === cb.cuentaBancoId" (onClick)="usarSaldoBanco(cb)" pTooltip="Pone en Kash el saldo real del banco, sin crear movimientos" />
+                                            }
+                                            <button type="button" class="kash-descuadre" (click)="conciliar.emit({ cuentaKashId: cb.cuentaKashId, saldoBanco: cb.saldoBanco, cuentaBancoId: cb.cuentaBancoId })" pTooltip="Revisar y ajustar en Kash">
                                                 {{ cb.saldoBanco - cb.saldoKash > 0 ? '+' : '' }}{{ cb.saldoBanco - cb.saldoKash | hideAmount: 'currency' }}
                                             </button>
                                         }
                                     } @else if (!cb.cuentaKashId) {
-                                        <span class="text-xs text-500">Sin vincular: sus movimientos no se importan</span>
+                                        <span class="text-xs text-500">Sin vincular: sus movimientos no se importan. Al vincularla, Kash toma su saldo real del banco.</span>
                                     }
                                 </div>
                             </div>
@@ -133,7 +138,24 @@ export class BancosConectadosComponent {
     private readonly destroyRef = inject(DestroyRef);
 
     /** Abre la conciliación de la cuenta de Kash con el saldo del banco ya relleno. */
-    readonly conciliar = output<{ cuentaKashId: string; saldoBanco: number }>();
+    /** Se emite al poner el saldo del banco en una cuenta de Kash, para que la página recargue sus saldos. */
+    readonly saldoAjustado = output<void>();
+    ajustando = signal<string | null>(null);
+
+    async usarSaldoBanco(cb: CuentaBancaria): Promise<void> {
+        this.ajustando.set(cb.cuentaBancoId);
+        try {
+            await this.banca.ajustarSaldo(cb.cuentaBancoId);
+            this.conexiones.set(await this.banca.conexiones());
+            this.saldoAjustado.emit();
+        } catch {
+            // El interceptor HTTP ya muestra el error.
+        } finally {
+            this.ajustando.set(null);
+        }
+    }
+
+    readonly conciliar = output<{ cuentaKashId: string; saldoBanco: number; cuentaBancoId: string }>();
 
     config = signal<ConfiguracionBanca | null>(null);
     conexiones = signal<ConexionBancaria[]>([]);

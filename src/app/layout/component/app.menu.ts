@@ -1,8 +1,9 @@
-import { Component } from '@angular/core';
+import { Component, effect, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { MenuItem } from 'primeng/api';
 import { AppMenuitem } from './app.menuitem';
+import { BandejaBancoService } from '@/core/services/bandeja-banco.service';
 
 @Component({
     selector: 'app-menu',
@@ -17,6 +18,14 @@ import { AppMenuitem } from './app.menuitem';
 })
 export class AppMenu {
     model: MenuItem[] = [];
+    private readonly bandeja = inject(BandejaBancoService);
+    private itemBandeja?: MenuItem;
+
+    /** Contador de "Nuevos del banco": lo que llega del banco y aún no has revisado. */
+    private readonly contador = effect(() => {
+        const n = this.bandeja.porRevisar();
+        if (this.itemBandeja) this.itemBandeja.badge = n ? String(n) : undefined;
+    });
 
     ngOnInit() {
         this.model = [
@@ -55,11 +64,11 @@ export class AppMenu {
                         icon: 'pi pi-fw pi-users',
                         routerLink: ['/compartidos']
                     },
-                    {
+                    (this.itemBandeja = {
                         label: 'Nuevos del banco',
                         icon: 'pi pi-fw pi-inbox',
                         routerLink: ['/movimientos/banco']
-                    },
+                    }),
                     {
                         label: 'Importar extracto',
                         icon: 'pi pi-fw pi-upload',
@@ -114,9 +123,19 @@ export class AppMenu {
                 ]
             },
             {
-                label: 'Programación',
+                label: 'Planificación',
                 icon: 'pi pi-fw pi-calendar',
                 items: [
+                    {
+                        label: 'Presupuestos del mes',
+                        icon: 'pi pi-fw pi-chart-bar',
+                        routerLink: ['/presupuestos']
+                    },
+                    {
+                        label: 'Objetivos de ahorro',
+                        icon: 'pi pi-fw pi-flag',
+                        routerLink: ['/objetivos']
+                    },
                     {
                         label: 'Gastos Programados',
                         icon: 'pi pi-fw pi-calendar-minus',
@@ -146,28 +165,28 @@ export class AppMenu {
                 ]
             },
             {
-                label: 'Informes',
-                icon: 'pi pi-fw pi-file-pdf',
+                label: 'Análisis',
+                icon: 'pi pi-fw pi-chart-bar',
                 items: [
                     {
-                        label: 'Presupuestos del mes',
-                        icon: 'pi pi-fw pi-chart-bar',
-                        routerLink: ['/presupuestos']
+                        label: 'Análisis',
+                        icon: 'pi pi-fw pi-chart-line',
+                        routerLink: ['/analisis']
                     },
                     {
-                        label: 'Objetivos de ahorro',
-                        icon: 'pi pi-fw pi-flag',
-                        routerLink: ['/objetivos']
+                        label: 'Resumen del mes',
+                        icon: 'pi pi-fw pi-calendar',
+                        routerLink: ['/resumen-mensual']
+                    },
+                    {
+                        label: 'Informe PDF',
+                        icon: 'pi pi-fw pi-file-pdf',
+                        routerLink: ['/reportes']
                     },
                     {
                         label: 'Etiquetas',
                         icon: 'pi pi-fw pi-hashtag',
                         routerLink: ['/etiquetas']
-                    },
-                    {
-                        label: 'Presupuesto',
-                        icon: 'pi pi-fw pi-file-pdf',
-                        routerLink: ['/reportes']
                     }
                 ]
             },
@@ -182,5 +201,6 @@ export class AppMenu {
                 ]
             }
         ];
+        this.bandeja.cargar();
     }
 }

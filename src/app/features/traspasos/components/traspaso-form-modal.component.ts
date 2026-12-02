@@ -65,7 +65,7 @@ interface TraspasoFormData extends Omit<Partial<Traspaso>, 'fecha'> {
                             class="flex-1 w-full"
                             styleClass="w-full"
                         />
-                        <button pButton icon="pi pi-plus" [rounded]="true" [text]="true" severity="primary" (click)="openCreateCuentaOrigen()" pTooltip="Crear nueva cuenta"></button>
+                        <button aria-label="Crear nueva cuenta" pButton icon="pi pi-plus" [rounded]="true" [text]="true" severity="primary" (click)="openCreateCuentaOrigen()" pTooltip="Crear nueva cuenta"></button>
                     </div>
                     @if (submitted() && !selectedCuentaOrigen) {
                         <small class="text-red-500 block mt-1">La cuenta origen es requerida.</small>
@@ -89,7 +89,7 @@ interface TraspasoFormData extends Omit<Partial<Traspaso>, 'fecha'> {
                             class="flex-1 w-full"
                             styleClass="w-full"
                         />
-                        <button pButton icon="pi pi-plus" [rounded]="true" [text]="true" severity="primary" (click)="openCreateCuentaDestino()" pTooltip="Crear nueva cuenta"></button>
+                        <button aria-label="Crear nueva cuenta" pButton icon="pi pi-plus" [rounded]="true" [text]="true" severity="primary" (click)="openCreateCuentaDestino()" pTooltip="Crear nueva cuenta"></button>
                     </div>
                     @if (submitted() && !selectedCuentaDestino) {
                         <small class="text-red-500 block mt-1">La cuenta destino es requerida.</small>

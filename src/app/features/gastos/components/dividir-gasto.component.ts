@@ -46,7 +46,7 @@ const GUID_VACIO = '00000000-0000-0000-0000-000000000000';
                         <p-select class="col-span-12 sm:col-span-4" styleClass="w-full" [options]="categorias()" optionLabel="nombre" optionValue="id" [ngModel]="p.categoriaId" (ngModelChange)="actualizar(i, { categoriaId: $event })" [filter]="true" placeholder="Categoría" appendTo="body" />
                         <input pInputText class="col-span-12 sm:col-span-4 w-full" [ngModel]="p.concepto" (ngModelChange)="actualizar(i, { concepto: $event })" placeholder="Concepto (p. ej. Droguería)" />
                         <p-inputnumber class="col-span-10 sm:col-span-3" styleClass="w-full" inputStyleClass="w-full" [ngModel]="p.importe" (ngModelChange)="actualizar(i, { importe: $event })" mode="currency" currency="EUR" locale="es-ES" [min]="0" placeholder="Importe" />
-                        <p-button class="col-span-2 sm:col-span-1" icon="pi pi-trash" [text]="true" severity="danger" (onClick)="quitar(i)" />
+                        <p-button ariaLabel="Quitar esta parte" class="col-span-2 sm:col-span-1" icon="pi pi-trash" [text]="true" severity="danger" (onClick)="quitar(i)" />
                     </div>
                 }
 

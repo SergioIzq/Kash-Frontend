@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { PanelSkeletonComponent } from '@/shared/components/panel-skeleton.component';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
+import { CheckboxModule } from 'primeng/checkbox';
 import { MessageService, ConfirmationService } from 'primeng/api';
 import { BancaService, ConfiguracionBanca } from '@/core/services/api/banca.service';
 
@@ -14,7 +16,7 @@ import { BancaService, ConfiguracionBanca } from '@/core/services/api/banca.serv
 @Component({
     selector: 'app-configuracion-banca',
     standalone: true,
-    imports: [FormsModule, RouterModule, ButtonModule, InputTextModule],
+    imports: [PanelSkeletonComponent, FormsModule, RouterModule, ButtonModule, InputTextModule, CheckboxModule],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <div class="card surface-card shadow-2 border-round p-6 mt-2">
@@ -25,12 +27,19 @@ import { BancaService, ConfiguracionBanca } from '@/core/services/api/banca.serv
             </p>
 
             @if (cargando()) {
-                <span class="text-500 text-sm">Cargando…</span>
+                <app-panel-skeleton tipo="filas" [filas]="2" etiqueta="Cargando configuración" />
             } @else if (config()?.configurada && !editando()) {
                 <div class="flex flex-wrap items-center gap-3">
                     <span class="kash-dash-ok"><i class="pi pi-check-circle"></i> Configurada{{ config()?.nombreAplicacion ? ': ' + config()?.nombreAplicacion : '' }}</span>
                     <span class="text-500 text-sm">ID {{ config()?.applicationId }}</span>
                 </div>
+                <label class="flex items-start gap-2 mt-4 text-sm">
+                    <p-checkbox [binary]="true" [ngModel]="config()?.autoAceptar ?? false" (ngModelChange)="cambiarAutoAceptar($event)" [disabled]="guardandoAuto()" />
+                    <span>
+                        Crear solos los movimientos claros
+                        <span class="text-500 block text-xs">Al sincronizar, lo que encaja con una de tus reglas (y no es duplicado ni un traspaso) se crea sin pasar por la bandeja. Podrás verlo y deshacerlo desde «Nuevos del banco».</span>
+                    </span>
+                </label>
                 <div class="flex flex-wrap gap-2 mt-4">
                     <p-button label="Conectar mis cuentas" icon="pi pi-link" routerLink="/cuentas" />
                     <p-button label="Cambiar credenciales" icon="pi pi-key" severity="secondary" [outlined]="true" (onClick)="editando.set(true)" />
@@ -126,6 +135,21 @@ export class ConfiguracionBancaComponent {
                 this.messages.add({ severity: 'info', summary: 'Conexión bancaria eliminada' });
             }
         });
+    }
+
+    guardandoAuto = signal(false);
+
+    async cambiarAutoAceptar(activo: boolean): Promise<void> {
+        this.guardandoAuto.set(true);
+        try {
+            await this.banca.setAutoAceptar(activo);
+            this.config.update((c) => (c ? { ...c, autoAceptar: activo } : c));
+        } catch {
+            // El interceptor HTTP ya muestra el error; la casilla vuelve a su estado.
+            this.config.update((c) => (c ? { ...c } : c));
+        } finally {
+            this.guardandoAuto.set(false);
+        }
     }
 
     copiar(texto: string | undefined): void {

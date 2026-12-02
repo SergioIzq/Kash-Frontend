@@ -1,4 +1,5 @@
 import { Component, inject, ChangeDetectionStrategy, ViewChild, HostListener } from '@angular/core';
+import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
@@ -26,7 +27,7 @@ import { TraspasoService } from '@/core/services/api/traspaso.service';
 @Component({
     selector: 'app-traspasos-list-page',
     standalone: true,
-    imports: [CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, TagModule, DataViewModule, TooltipModule, BasePageTemplateComponent, TraspasoFormModalComponent, HelpGlossaryComponent, HideAmountPipe],
+    imports: [EmptyStateComponent, CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, TagModule, DataViewModule, TooltipModule, BasePageTemplateComponent, TraspasoFormModalComponent, HelpGlossaryComponent, HideAmountPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     styles: [`
         /* Toolbar responsive en móvil */
@@ -190,12 +191,9 @@ import { TraspasoService } from '@/core/services/api/traspaso.service';
                     }
 
                     <ng-template #vacio>
-                        <div class="kash-empty">
-                            <div class="kash-empty-icon"><i class="pi pi-arrow-right-arrow-left"></i></div>
-                            <p class="text-900 font-semibold text-lg m-0">No hay traspasos</p>
-                            <p class="text-500 m-0">Mueve dinero entre tus cuentas sin que cuente como gasto ni ingreso.</p>
-                            <p-button label="Nuevo traspaso" icon="pi pi-plus" class="mt-2" (onClick)="openNew()" />
-                        </div>
+                        <app-empty-state icon="pi pi-arrow-right-arrow-left" titulo="No hay traspasos" descripcion="Mueve dinero entre tus cuentas sin que cuente como gasto ni ingreso.">
+                            <p-button label="Nuevo traspaso" icon="pi pi-plus" (onClick)="openNew()" />
+                        </app-empty-state>
                     </ng-template>
 
                     @if (layout.isMobileView()) {

@@ -1,5 +1,8 @@
 import { Component, ChangeDetectionStrategy, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { RouterModule } from '@angular/router';
+import { ButtonModule } from 'primeng/button';
+import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { firstValueFrom } from 'rxjs';
 import { BasePageTemplateComponent } from '@sergioizq/ngx-crud-ui';
 import { EtiquetaResumen, MovimientoExtraService } from '@/core/services/api/movimiento-extra.service';
@@ -9,7 +12,7 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
 @Component({
     selector: 'app-etiquetas-page',
     standalone: true,
-    imports: [CommonModule, BasePageTemplateComponent, HideAmountPipe],
+    imports: [CommonModule, RouterModule, ButtonModule, EmptyStateComponent, BasePageTemplateComponent, HideAmountPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <ngxc-base-page-template [loading]="cargando() && etiquetas().length === 0" [skeletonType]="'table'">
@@ -37,7 +40,9 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                         </div>
                     } @empty {
                         @if (!cargando()) {
-                            <div class="text-center text-500 py-6">Todavía no has etiquetado ningún gasto.</div>
+                            <app-empty-state icon="pi pi-hashtag" titulo="Todavía no hay etiquetas" descripcion="Etiqueta tus gastos (#viaje, #boda, #reforma…) desde «Más opciones» del formulario y aquí verás cuánto llevas en cada una.">
+                                <p-button label="Ir a gastos" icon="pi pi-arrow-right" iconPos="right" [outlined]="true" routerLink="/gastos" />
+                            </app-empty-state>
                         }
                     }
                 </div>

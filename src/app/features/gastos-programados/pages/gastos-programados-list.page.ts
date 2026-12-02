@@ -1,4 +1,5 @@
-import { Component, inject, ChangeDetectionStrategy, ViewChild, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, ChangeDetectionStrategy, ViewChild, signal } from '@angular/core';
+import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
@@ -20,11 +21,13 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
 import { GastoProgramadoFormModalComponent } from '../components/gasto-programado-form-modal.component';
 import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
 import { SugerenciasRecurrentesComponent } from '../components/sugerencias-recurrentes.component';
+import { GastoProgramadoService } from '@/core/services/api/gasto-programado.service';
+import { firstValueFrom } from 'rxjs';
 
 @Component({
     selector: 'app-gastos-programados-list-page',
     standalone: true,
-    imports: [CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, TagModule, DataViewModule, TooltipModule, BasePageTemplateComponent, GastoProgramadoFormModalComponent, HelpGlossaryComponent, HideAmountPipe, SugerenciasRecurrentesComponent],
+    imports: [EmptyStateComponent, CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, TagModule, DataViewModule, TooltipModule, BasePageTemplateComponent, GastoProgramadoFormModalComponent, HelpGlossaryComponent, HideAmountPipe, SugerenciasRecurrentesComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
     styles: [`
         /* Toolbar responsive en móvil */
@@ -63,7 +66,7 @@ import { SugerenciasRecurrentesComponent } from '../components/sugerencias-recur
                         </ng-template>
                     </p-toolbar>
 
-                    <app-sugerencias-recurrentes [refresco]="refrescoSugerencias()" (programar)="programarSugerencia($event)" />
+                    <app-sugerencias-recurrentes [refresco]="refrescoSugerencias()" (programar)="programarSugerencia($event)" (actualizar)="actualizarImporte($event)" />
                     @if (!layout.isMobileView()) {
                     <p-table
                         #dt
@@ -191,12 +194,9 @@ import { SugerenciasRecurrentesComponent } from '../components/sugerencias-recur
                     }
 
                     <ng-template #vacio>
-                        <div class="kash-empty">
-                            <div class="kash-empty-icon"><i class="pi pi-sync"></i></div>
-                            <p class="text-900 font-semibold text-lg m-0">No hay gastos programados</p>
-                            <p class="text-500 m-0">Programa los gastos que se repiten (alquiler, suscripciones…) y se registrarán solos.</p>
-                            <p-button label="Nuevo gasto programado" icon="pi pi-plus" class="mt-2" (onClick)="openNew()" />
-                        </div>
+                        <app-empty-state icon="pi pi-sync" titulo="No hay gastos programados" descripcion="Programa los gastos que se repiten (alquiler, suscripciones…) y se registrarán solos.">
+                            <p-button label="Nuevo gasto programado" icon="pi pi-plus" (onClick)="openNew()" />
+                        </app-empty-state>
                     </ng-template>
 
                     @if (layout.isMobileView()) {
@@ -213,6 +213,8 @@ import { SugerenciasRecurrentesComponent } from '../components/sugerencias-recur
 export class GastosProgramadosListPage extends BasePageComponent {
     gastosStore = inject(GastosProgramadosStore);
     protected readonly layout = inject(LayoutService);
+    private readonly gastoProgramadoService = inject(GastoProgramadoService);
+    private readonly cdr = inject(ChangeDetectorRef);
 
     protected override loadingSignal = this.gastosStore.loading;
     protected override skeletonType = 'table' as const;
@@ -307,6 +309,18 @@ export class GastosProgramadosListPage extends BasePageComponent {
     programarSugerencia(prefill: Partial<GastoProgramado>) {
         this.currentGasto = prefill;
         this.gastoDialog = true;
+    }
+
+    /** Subida de precio detectada: abre el programado con el importe nuevo para revisarlo y guardar. */
+    async actualizarImporte({ programadoId, importe }: { programadoId: string; importe: number }) {
+        try {
+            const programado = await firstValueFrom(this.gastoProgramadoService.getById(programadoId));
+            this.currentGasto = { ...programado, importe };
+            this.gastoDialog = true;
+            this.cdr.markForCheck();
+        } catch {
+            // El interceptor HTTP ya avisa del error.
+        }
     }
 
     openNew() {

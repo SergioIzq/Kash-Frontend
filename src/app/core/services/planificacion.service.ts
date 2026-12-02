@@ -6,7 +6,10 @@ import { CuentaService } from '@/core/services/api/cuenta.service';
 import { GastoProgramadoService } from '@/core/services/api/gasto-programado.service';
 import { IngresoProgramadoService } from '@/core/services/api/ingreso-programado.service';
 import { PresupuestoCategoria, PresupuestoService } from '@/core/services/api/presupuesto.service';
-import { detectarGastosRecurrentes, SugerenciaRecurrente } from '@/shared/utils/recurrentes.util';
+import { TraspasoProgramadoService } from '@/core/services/api/traspaso-programado.service';
+import { BandejaBancoService } from '@/core/services/bandeja-banco.service';
+import { detectarGastosRecurrentes, detectarSubidasPrecio, SubidaPrecio, SugerenciaRecurrente } from '@/shared/utils/recurrentes.util';
+import { ProyeccionCuenta, proyectarSaldos } from '@/shared/utils/prevision-saldo.util';
 import { esCategoriaInversion, fechaIsoLocal, finDeMes, inicioDeMes, ocurrenciasEnRango } from '@/shared/utils/prevision.util';
 
 export type NivelPresupuesto = 'ok' | 'aviso' | 'superado' | 'sin-limite';
@@ -17,6 +20,8 @@ export interface EstadoPresupuesto {
     presupuestoId: string | null;
     limite: number | null;
     gastado: number;
+    /** Parte de lo gastado que viene del banco y aún está por revisar (ya incluida en gastado). */
+    provisional: number;
     /** Porcentaje gastado del límite (null si la categoría no tiene límite). */
     porcentaje: number | null;
     nivel: NivelPresupuesto;
@@ -59,6 +64,7 @@ const SUBIDA_MINIMA_PORCENTAJE = 0.15;
 const SUBIDA_MINIMA_EUROS = 20;
 const VIGENCIA_CACHE_MS = 60_000;
 const MESES_HISTORIAL_RECURRENTES = 4;
+const MESES_HISTORIAL_SUBIDAS = 6;
 const LIMITE_FILAS = 1000;
 
 /**
@@ -73,6 +79,8 @@ export class PlanificacionService {
     private readonly gastoProgramadoService = inject(GastoProgramadoService);
     private readonly ingresoProgramadoService = inject(IngresoProgramadoService);
     private readonly presupuestoService = inject(PresupuestoService);
+    private readonly traspasoProgramadoService = inject(TraspasoProgramadoService);
+    private readonly bandeja = inject(BandejaBancoService);
 
     private cachePresupuestos: { hasta: number; datos: Promise<EstadoPresupuesto[]> } | null = null;
 
@@ -114,6 +122,28 @@ export class PlanificacionService {
             firstValueFrom(this.gastoProgramadoService.getGastosProgramados(1, LIMITE_FILAS)).then((p) => p.items ?? [])
         ]);
         return detectarGastosRecurrentes(gastos, programados, hoy);
+    }
+
+    /** Suscripciones y recibos mensuales cuyo último cobro ha subido respecto a los anteriores. */
+    async subidasDePrecio(): Promise<SubidaPrecio[]> {
+        const hoy = new Date();
+        const desde = new Date(hoy.getFullYear(), hoy.getMonth() - (MESES_HISTORIAL_SUBIDAS - 1), 1);
+        const [gastos, programados] = await Promise.all([
+            this.gastosEntre(desde, hoy),
+            firstValueFrom(this.gastoProgramadoService.getGastosProgramados(1, LIMITE_FILAS)).then((p) => p.items ?? [])
+        ]);
+        return detectarSubidasPrecio(gastos, programados, hoy);
+    }
+
+    /** Saldo previsto de cada cuenta en los próximos `dias`, solo con lo programado. */
+    async previsionSaldos(dias: number): Promise<ProyeccionCuenta[]> {
+        const [cuentas, gastos, ingresos, traspasos] = await Promise.all([
+            firstValueFrom(this.cuentaService.getCuentas(1, LIMITE_FILAS)).then((p) => p.items ?? []),
+            firstValueFrom(this.gastoProgramadoService.getGastosProgramados(1, LIMITE_FILAS)).then((p) => p.items ?? []),
+            firstValueFrom(this.ingresoProgramadoService.getIngresosProgramados(1, LIMITE_FILAS)).then((p) => p.items ?? []),
+            firstValueFrom(this.traspasoProgramadoService.getTraspasosProgramados(1, LIMITE_FILAS)).then((p) => p.items ?? [])
+        ]);
+        return proyectarSaldos(cuentas, gastos, ingresos, traspasos, dias);
     }
 
     /**
@@ -206,7 +236,11 @@ export class PlanificacionService {
 
     private async calcularPresupuestos(): Promise<EstadoPresupuesto[]> {
         const ahora = new Date();
-        const [gastos, presupuestos] = await Promise.all([this.gastosEntre(inicioDeMes(ahora), finDeMes(ahora)), firstValueFrom(this.presupuestoService.getAll())]);
+        const [gastos, presupuestos] = await Promise.all([
+            this.gastosEntre(inicioDeMes(ahora), finDeMes(ahora)),
+            firstValueFrom(this.presupuestoService.getAll()),
+            this.bandeja.cargar().catch(() => undefined)
+        ]);
 
         const porCategoria = new Map<string, { nombre: string; gastado: number }>();
         for (const g of gastos) {
@@ -214,6 +248,21 @@ export class PlanificacionService {
             const actual = porCategoria.get(g.categoriaId) ?? { nombre: g.categoriaNombre, gastado: 0 };
             actual.gastado += g.importe;
             porCategoria.set(g.categoriaId, actual);
+        }
+
+        // Lo que está en la bandeja del banco cuenta ya, con la categoría que propone Kash.
+        // ponytail: se cruza por nombre; una categoría propuesta que aún no existe no suma en ningún presupuesto.
+        const idPorNombre = new Map<string, string>();
+        for (const p of presupuestos) idPorNombre.set(p.categoriaNombre.toLowerCase(), p.categoriaId);
+        for (const [id, c] of porCategoria) idPorNombre.set(c.nombre.toLowerCase(), id);
+        const provisionalPorId = new Map<string, number>();
+        for (const [nombre, importe] of this.bandeja.totales(inicioDeMes(ahora), finDeMes(ahora)).gastosPorCategoria) {
+            const id = idPorNombre.get(nombre);
+            if (!id) continue;
+            provisionalPorId.set(id, (provisionalPorId.get(id) ?? 0) + importe);
+            const actual = porCategoria.get(id) ?? { nombre: presupuestos.find((p) => p.categoriaId === id)?.categoriaNombre ?? nombre, gastado: 0 };
+            actual.gastado += importe;
+            porCategoria.set(id, actual);
         }
 
         const estados: EstadoPresupuesto[] = presupuestos.map((p: PresupuestoCategoria) => {
@@ -226,6 +275,7 @@ export class PlanificacionService {
                 presupuestoId: p.id,
                 limite: p.importeMensual,
                 gastado,
+                provisional: provisionalPorId.get(p.categoriaId) ?? 0,
                 porcentaje,
                 nivel: porcentaje >= 1 ? 'superado' : porcentaje >= UMBRAL_AVISO ? 'aviso' : 'ok'
             };
@@ -233,7 +283,7 @@ export class PlanificacionService {
 
         // Categorías con gasto este mes pero sin límite: se listan para poder ponérselo.
         for (const [categoriaId, { nombre, gastado }] of porCategoria) {
-            estados.push({ categoriaId, categoriaNombre: nombre, presupuestoId: null, limite: null, gastado, porcentaje: null, nivel: 'sin-limite' });
+            estados.push({ categoriaId, categoriaNombre: nombre, presupuestoId: null, limite: null, gastado, provisional: provisionalPorId.get(categoriaId) ?? 0, porcentaje: null, nivel: 'sin-limite' });
         }
 
         const orden: Record<NivelPresupuesto, number> = { superado: 0, aviso: 1, ok: 2, 'sin-limite': 3 };

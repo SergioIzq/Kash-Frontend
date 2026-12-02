@@ -13,6 +13,8 @@ export interface ConfiguracionBanca {
     nombreAplicacion: string | null;
     /** URL que hay que dar de alta como "redirect URL" en la aplicación de Enable Banking. */
     urlRetorno: string;
+    /** Crear solos los movimientos que encajan con una regla al sincronizar. */
+    autoAceptar?: boolean;
 }
 
 export interface BancoDisponible {
@@ -34,6 +36,18 @@ export interface CuentaBancaria {
     cuentaKashId: string | null;
     cuentaKashNombre: string | null;
     saldoKash: number | null;
+    /** El saldo de Kash ya se fijó con el del banco; si no, una diferencia es historial a revisar. */
+    saldoFijado?: boolean;
+}
+
+/** Resumen de un movimiento: emparejado, creado automáticamente o sin confirmar por el banco. */
+export interface MovimientoBancoResumen {
+    id: string;
+    fecha: string;
+    descripcion: string;
+    importe: number;
+    tipo: 'gasto' | 'ingreso';
+    cuentaNombre: string;
 }
 
 export interface ConexionBancaria {
@@ -60,6 +74,10 @@ const DURACION_MAXIMA_SEGUIMIENTO_MS = 2 * 60 * 1000;
 
 export interface MovimientoBancoPendiente extends MovimientoPreview {
     banco: string;
+    /** Pendiente que forma pareja con este (salida de una cuenta tuya, entrada en otra): un traspaso. */
+    traspasoConId?: string | null;
+    /** El banco aún no lo ha contabilizado: puede cambiar de importe o desaparecer. */
+    provisional?: boolean;
 }
 
 export interface MovimientoBancoConfirmar extends MovimientoConfirmar {
@@ -129,8 +147,48 @@ export class BancaService {
         return firstValueFrom(this.http.delete(`${this.api}/conexiones/${conexionId}`));
     }
 
-    vincularCuenta(cuentaBancoId: string, cuentaKashId: string | null): Promise<unknown> {
-        return firstValueFrom(this.http.put(`${this.api}/cuentas/${cuentaBancoId}`, { cuentaKashId }));
+    /** importarDesde (yyyy-MM-dd): null = automático (hoy si la cuenta de Kash ya tiene movimientos; si no, 90 días). */
+    vincularCuenta(cuentaBancoId: string, cuentaKashId: string | null, importarDesde: string | null = null): Promise<unknown> {
+        return firstValueFrom(this.http.put(`${this.api}/cuentas/${cuentaBancoId}`, { cuentaKashId, importarDesde }));
+    }
+
+    /** Saca de la bandeja lo que ya estaba apuntado en Kash y lo devuelve. Llamarlo antes de pendientes(). */
+    emparejar(): Promise<MovimientoBancoResumen[]> {
+        return this.valor(this.http.post<Result<MovimientoBancoResumen[]>>(`${this.api}/pendientes/emparejar`, {}));
+    }
+
+    setAutoAceptar(activo: boolean): Promise<unknown> {
+        return firstValueFrom(this.http.put(`${this.api}/configuracion/auto-aceptar`, { activo }));
+    }
+
+    /** Lo creado automáticamente en los últimos 7 días. */
+    automaticos(): Promise<MovimientoBancoResumen[]> {
+        return this.valor(this.http.get<Result<MovimientoBancoResumen[]>>(`${this.api}/pendientes/automaticos`));
+    }
+
+    /** Borra lo creado automáticamente y lo devuelve a la bandeja (ya no se aceptará solo). */
+    deshacerAutomatico(id: string): Promise<unknown> {
+        return firstValueFrom(this.http.post(`${this.api}/pendientes/${id}/deshacer-automatico`, {}));
+    }
+
+    /** Ids de gastos, ingresos y traspasos que el banco ha confirmado. */
+    confirmados(): Promise<string[]> {
+        return this.valor(this.http.get<Result<string[]>>(`${this.api}/confirmados`));
+    }
+
+    /** Apuntados a mano en cuentas vinculadas que, pasados 5 días, no aparecen en el banco. */
+    sinConfirmar(): Promise<MovimientoBancoResumen[]> {
+        return this.valor(this.http.get<Result<MovimientoBancoResumen[]>>(`${this.api}/sin-confirmar`));
+    }
+
+    /** Acepta una salida y una entrada de dos cuentas tuyas como un único traspaso. */
+    confirmarTraspaso(gastoId: string, ingresoId: string): Promise<string> {
+        return this.valor(this.http.post<Result<string>>(`${this.api}/pendientes/traspaso`, { gastoId, ingresoId }));
+    }
+
+    /** Pone el saldo de la cuenta de Kash vinculada igual al último saldo leído del banco (sin crear movimientos). */
+    ajustarSaldo(cuentaBancoId: string): Promise<unknown> {
+        return firstValueFrom(this.http.post(`${this.api}/cuentas/${cuentaBancoId}/ajustar-saldo`, {}));
     }
 
     // Bandeja

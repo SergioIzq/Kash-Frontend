@@ -47,11 +47,22 @@ export class MovimientoService {
 
     /**
      * Crea los movimientos ya revisados y editados por el usuario.
+     * Con saldoYaIncluido los movimientos se registran sin mover el saldo de la cuenta.
      * POST /api/movimientos/confirmar  (application/json)
      */
-    confirmar(movimientos: MovimientoConfirmar[]): Observable<ImportarMovimientosResult> {
+    confirmar(movimientos: MovimientoConfirmar[], saldoYaIncluido = false): Observable<ImportarMovimientosResult> {
         return this.http
-            .post<Result<ImportarMovimientosResult>>(`${this.apiUrl}/confirmar`, { movimientos })
+            .post<Result<ImportarMovimientosResult>>(`${this.apiUrl}/confirmar`, { movimientos, saldoYaIncluido })
+            .pipe(map((r) => r.value));
+    }
+
+    /**
+     * Borra lo recién importado. Con saldoYaIncluido el saldo de la cuenta no se mueve.
+     * POST /api/movimientos/deshacer-importacion
+     */
+    deshacerImportacion(gastoIds: string[], ingresoIds: string[], saldoYaIncluido: boolean): Observable<{ borrados: number; fallidos: number }> {
+        return this.http
+            .post<Result<{ borrados: number; fallidos: number }>>(`${this.apiUrl}/deshacer-importacion`, { gastoIds, ingresoIds, saldoYaIncluido })
             .pipe(map((r) => r.value));
     }
 }

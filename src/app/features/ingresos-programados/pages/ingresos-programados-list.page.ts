@@ -1,4 +1,5 @@
 import { Component, inject, ChangeDetectionStrategy, ViewChild } from '@angular/core';
+import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
@@ -24,7 +25,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 @Component({
     selector: 'app-ingresos-programados-list-page',
     standalone: true,
-    imports: [CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, TagModule, DataViewModule, TooltipModule, BasePageTemplateComponent, IngresoProgramadoFormModalComponent, HelpGlossaryComponent, HideAmountPipe],
+    imports: [EmptyStateComponent, CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, TagModule, DataViewModule, TooltipModule, BasePageTemplateComponent, IngresoProgramadoFormModalComponent, HelpGlossaryComponent, HideAmountPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     styles: [`
         /* Toolbar responsive en móvil */
@@ -198,12 +199,9 @@ import { ActivatedRoute, Router } from '@angular/router';
                     }
 
                     <ng-template #vacio>
-                        <div class="kash-empty">
-                            <div class="kash-empty-icon"><i class="pi pi-sync"></i></div>
-                            <p class="text-900 font-semibold text-lg m-0">No hay ingresos programados</p>
-                            <p class="text-500 m-0">Programa los ingresos que se repiten (nómina, alquileres cobrados…) y se registrarán solos.</p>
-                            <p-button label="Nuevo ingreso programado" icon="pi pi-plus" class="mt-2" (onClick)="openNew()" />
-                        </div>
+                        <app-empty-state icon="pi pi-sync" titulo="No hay ingresos programados" descripcion="Programa los ingresos que se repiten (nómina, alquileres cobrados…) y se registrarán solos.">
+                            <p-button label="Nuevo ingreso programado" icon="pi pi-plus" (onClick)="openNew()" />
+                        </app-empty-state>
                     </ng-template>
 
                     @if (layout.isMobileView()) {

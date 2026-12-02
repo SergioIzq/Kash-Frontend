@@ -16,8 +16,6 @@ import { ProgressSpinnerModule } from 'primeng/progressspinner';
 import { TooltipModule } from 'primeng/tooltip';
 
 import { MovimientoService } from '@/core/services/api/movimiento.service';
-import { GastoService } from '@/core/services/api/gasto.service';
-import { IngresoService } from '@/core/services/api/ingreso.service';
 import { ReglaCategorizacionService } from '@/core/services/api/regla-categorizacion.service';
 import { CuentaStore } from '@/features/cuentas/store/cuenta.store';
 import { CategoriaStore } from '@/features/categorias/store/categoria.store';
@@ -441,6 +439,30 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
                         }
                     </div>
 
+                    <!-- Efecto en el saldo: sin esto, importar movimientos ya incluidos en el saldo lo descuadra -->
+                    @if (resumenSaldo.length > 0) {
+                        <div class="surface-50 border-round-lg p-3 border surface-border flex flex-col gap-2">
+                            @for (c of resumenSaldo; track c.cuenta) {
+                                <div class="text-sm">
+                                    <i class="pi pi-wallet text-primary mr-2"></i>
+                                    <strong>{{ c.cuenta }}</strong>:
+                                    saldo actual {{ c.actual | currency:'EUR':'symbol':'1.2-2':'es-ES' }}
+                                    → tras importar
+                                    <strong>{{ (saldoYaIncluido() ? c.actual : c.actual + c.neto) | currency:'EUR':'symbol':'1.2-2':'es-ES' }}</strong>
+                                    <span class="text-500">({{ c.neto >= 0 ? '+' : '' }}{{ c.neto | number:'1.2-2':'es-ES' }} €{{ saldoYaIncluido() ? ', no se aplica' : '' }})</span>
+                                </div>
+                            }
+                            <div class="flex align-items-start gap-2">
+                                <p-checkbox [binary]="true" inputId="saldoYaIncluido"
+                                    [ngModel]="saldoYaIncluido()" (ngModelChange)="saldoYaIncluido.set($event)" />
+                                <label for="saldoYaIncluido" class="text-sm">
+                                    El saldo actual ya incluye estos movimientos
+                                    <span class="text-500 block text-xs">Márcalo si diste de alta la cuenta con el saldo que tienes hoy en el banco: se registran los movimientos sin cambiar el saldo.</span>
+                                </label>
+                            </div>
+                        </div>
+                    }
+
                     @if (parseErrores.length > 0) {
                         <div class="surface-50 border-round p-2 text-sm text-700">
                             <div class="flex gap-2 align-items-center">
@@ -487,7 +509,7 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
                                 <p-autoComplete [(ngModel)]="categoriaLote" [suggestions]="sugerencias()"
                                     (completeMethod)="filtrar($event, categorias())" placeholder="Categoría para las seleccionadas"
                                     [disabled]="selectedReviewRows.length === 0" appendTo="body" class="flex-1" />
-                                <p-button icon="pi pi-tag" size="small" pTooltip="Asignar categoría a las seleccionadas"
+                                <p-button ariaLabel="Asignar categoría a las seleccionadas" icon="pi pi-tag" size="small" pTooltip="Asignar categoría a las seleccionadas"
                                     [disabled]="selectedReviewRows.length === 0 || !categoriaLote.trim()" (onClick)="asignarCategoriaSeleccionadas()" />
                             </div>
                             <p-button label="Crear regla" icon="pi pi-bolt" size="small" [outlined]="true"
@@ -687,7 +709,7 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
                             @if (confirmandoDeshacer()) {
                                 <div class="border-round p-3 border-1 border-red-300 flex flex-wrap gap-2 align-items-center">
                                     <i class="pi pi-exclamation-triangle text-red-500"></i>
-                                    <span class="text-sm flex-1">Se borrarán los {{ totalCreados() }} movimientos que acabas de importar y se revertirá su efecto en el saldo.</span>
+                                    <span class="text-sm flex-1">Se borrarán los {{ totalCreados() }} movimientos que acabas de importar{{ importadoConSaldoIncluido ? ' (el saldo no cambiará)' : ' y se revertirá su efecto en el saldo' }}.</span>
                                     <p-button label="Sí, deshacer" severity="danger" size="small" [loading]="deshaciendo()" (onClick)="deshacerImportacion()" />
                                     <p-button label="No" size="small" [text]="true" severity="secondary" [disabled]="deshaciendo()" (onClick)="confirmandoDeshacer.set(false)" />
                                 </div>
@@ -730,8 +752,6 @@ function tipoArchivo(f: File): 'pdf' | 'excel' | 'csv' {
 })
 export class ImportarMovimientosPage {
     private readonly movimientoService = inject(MovimientoService);
-    private readonly gastoService = inject(GastoService);
-    private readonly ingresoService = inject(IngresoService);
     private readonly reglaService = inject(ReglaCategorizacionService);
     private readonly cuentaStore = inject(CuentaStore);
     private readonly categoriaStore = inject(CategoriaStore);
@@ -755,6 +775,10 @@ export class ImportarMovimientosPage {
 
     // Catálogos existentes: alimentan los autocompletados y la marca "NUEVO".
     cuentas = signal<string[]>([]);
+    /** Saldo actual por nombre de cuenta normalizado (para el resumen de la revisión). */
+    private saldos = new Map<string, number>();
+    saldoYaIncluido = signal(false);
+    importadoConSaldoIncluido = false;
     categorias = signal<string[]>([]);
     conceptos = signal<string[]>([]);
     formasPago = signal<string[]>([]);
@@ -848,6 +872,18 @@ export class ImportarMovimientosPage {
     get numGastos(): number { return this.reviewRows.filter((r) => r.incluir && r.tipo === 'gasto').length; }
     get numIngresos(): number { return this.reviewRows.filter((r) => r.incluir && r.tipo === 'ingreso').length; }
     get numDup(): number { return this.reviewRows.filter((r) => r.esDuplicado).length; }
+    /** Por cuenta: saldo actual y efecto neto (ingresos − gastos) de las filas marcadas. */
+    get resumenSaldo(): { cuenta: string; actual: number; neto: number }[] {
+        const porCuenta = new Map<string, { cuenta: string; actual: number; neto: number }>();
+        for (const r of this.reviewRows) {
+            if (!r.incluir) continue;
+            const clave = normalizar(r.cuentaNombre ?? '');
+            const c = porCuenta.get(clave) ?? { cuenta: r.cuentaNombre, actual: this.saldos.get(clave) ?? 0, neto: 0 };
+            c.neto += r.tipo === 'ingreso' ? r.importe : -r.importe;
+            porCuenta.set(clave, c);
+        }
+        return [...porCuenta.values()];
+    }
     get numAutoCategorizados(): number { return this.reviewRows.filter((r) => r.reglaAplicada).length; }
 
     constructor() {
@@ -914,12 +950,14 @@ export class ImportarMovimientosPage {
             }
         };
         // Límite alto a propósito: se quiere el catálogo completo, no solo los recientes.
+        const cuentasCompletas = this.cuentaStore.getRecent(10000).catch(() => []);
         const [cuentas, categorias, conceptos, formasPago] = await Promise.all([
-            nombres(this.cuentaStore.getRecent(10000)),
+            nombres(cuentasCompletas),
             nombres(this.categoriaStore.getRecent(10000)),
             nombres(this.conceptoStore.getRecent(10000)),
             nombres(this.formaPagoStore.getRecent(10000))
         ]);
+        this.saldos = new Map((await cuentasCompletas).map((c) => [normalizar(c.nombre), c.saldo]));
         this.cuentas.set(cuentas);
         this.categorias.set(categorias);
         this.conceptos.set(conceptos);
@@ -1242,8 +1280,9 @@ export class ImportarMovimientosPage {
         this.importError.set(null);
         this.step.set('confirming');
         try {
-            const res = await firstValueFrom(this.movimientoService.confirmar(payload));
+            const res = await firstValueFrom(this.movimientoService.confirmar(payload, this.saldoYaIncluido()));
             this.importados = payload;
+            this.importadoConSaldoIncluido = this.saldoYaIncluido();
             this.verImportados.set(false);
             this.deshecho.set(false);
             this.confirmandoDeshacer.set(false);
@@ -1255,25 +1294,28 @@ export class ImportarMovimientosPage {
         }
     }
 
-    /** Borra lo recién importado (el borrado normal ya revierte el saldo de la cuenta). */
+    /** Borra lo recién importado; el backend deja el saldo como estaba antes de importar. */
     async deshacerImportacion(): Promise<void> {
         const r = this.result();
         if (!r) return;
         this.deshaciendo.set(true);
-        const borrados = await Promise.allSettled([
-            ...(r.gastoIds ?? []).map((id) => firstValueFrom(this.gastoService.delete(id))),
-            ...(r.ingresoIds ?? []).map((id) => firstValueFrom(this.ingresoService.delete(id)))
-        ]);
-        const fallidos = borrados.filter((b) => b.status === 'rejected').length;
-        const ok = borrados.length - fallidos;
-        this.mensajeDeshacer.set(
-            fallidos === 0
-                ? `Importación deshecha: se han borrado los ${ok} movimientos.`
-                : `Se han borrado ${ok} movimientos; ${fallidos} no se pudieron borrar y siguen en Gastos/Ingresos.`
-        );
-        this.deshecho.set(true);
-        this.confirmandoDeshacer.set(false);
-        this.deshaciendo.set(false);
+        try {
+            const { borrados, fallidos } = await firstValueFrom(
+                this.movimientoService.deshacerImportacion(r.gastoIds ?? [], r.ingresoIds ?? [], this.importadoConSaldoIncluido)
+            );
+            this.mensajeDeshacer.set(
+                fallidos === 0
+                    ? `Importación deshecha: se han borrado los ${borrados} movimientos.`
+                    : `Se han borrado ${borrados} movimientos; ${fallidos} no se pudieron borrar y siguen en Gastos/Ingresos.`
+            );
+            this.deshecho.set(true);
+        } catch (err) {
+            this.mensajeDeshacer.set(this.mensajeError(err, 'No se pudo deshacer la importación.'));
+            this.deshecho.set(true);
+        } finally {
+            this.confirmandoDeshacer.set(false);
+            this.deshaciendo.set(false);
+        }
     }
 
     volver(): void {
@@ -1294,6 +1336,7 @@ export class ImportarMovimientosPage {
         this.selectedReviewRows = [];
         this.lastSelectionIndex = null;
         this.importados = [];
+        this.saldoYaIncluido.set(false);
         this.deshecho.set(false);
         this.cargarCatalogos();
     }

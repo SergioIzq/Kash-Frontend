@@ -7,7 +7,7 @@ Kash es una aplicación de finanzas personales: registras lo que entra y sale de
 ## 1. Empezar en 5 minutos
 
 1. **Regístrate** con tu correo, confirma el enlace que te llega e inicia sesión. Si olvidas la contraseña, usa *¿Olvidaste tu contraseña?* en el login.
-2. **Crea tus cuentas** (*Listas → Cuentas*): una por banco, tarjeta o efectivo, con su **saldo actual**. A partir de ahí el saldo se mueve solo con cada gasto, ingreso o traspaso.
+2. **Crea tus cuentas** (*Listas → Cuentas*): una por banco, tarjeta o efectivo, con su **saldo actual**. A partir de ahí el saldo se mueve solo con cada gasto, ingreso o traspaso. Si conectas el banco, puedes crearla con 0 €: al vincularla, Kash toma el saldo real del banco y los movimientos anteriores a esa fecha entran sin volver a sumarse. Si ya llevabas la cuenta en Kash, no se toca su saldo (si no coincide, en *Cuentas* puedes usar el del banco o revisar la diferencia), solo entra lo nuevo y lo que ya tenías apuntado se reconoce solo (mismo importe, ±3 días) y no se duplica.
 3. **Revisa las listas básicas**: categorías (Alimentación, Vivienda…), conceptos (Supermercado, Alquiler…) y formas de pago. Puedes crearlas también al vuelo desde el formulario de un gasto.
 4. **Carga tus movimientos**: a mano con *Alta rápida*, o de golpe importando el extracto del banco (apartado 4).
 
@@ -61,10 +61,19 @@ Mueven dinero entre dos cuentas tuyas (p. ej. de la nómina a la de ahorro). Res
 2. Pulsa **Previsualizar**. Verás cada movimiento con su tipo (gasto o ingreso), categoría y concepto propuestos.
    - Los **posibles duplicados** (ya registrados) vienen marcados y excluidos.
    - Los que encajan con una **regla** vienen ya categorizados.
-3. Corrige lo que haga falta (puedes asignar categoría a varias filas a la vez) e **importa**.
-4. Si te has equivocado, **Deshacer importación** elimina todo lo importado en esa tanda.
+3. Revisa el **efecto en el saldo** de cada cuenta. Si el saldo que tienes en Kash ya es el de hoy en el banco, marca **"El saldo actual ya incluye estos movimientos"**: se registran sin sumarse otra vez y la cuenta sigue cuadrando.
+4. Corrige lo que haga falta (puedes asignar categoría a varias filas a la vez) e **importa**.
+5. Si te has equivocado, **Deshacer importación** elimina todo lo importado en esa tanda y deja el saldo como estaba.
 
 **Reglas de categorización.** Una regla dice "si el texto del movimiento contiene *mercadona, lidl* → Alimentación / Supermercado". Créalas desde la previsualización (selecciona una fila → *Crear regla*) o en *Operaciones → Reglas de categorización*.
+
+**Banco conectado: apuntar a mano o solo revisar.** Las dos formas conviven:
+- Lo que llega del banco y aún no has revisado **ya cuenta** en el dashboard (margen, ritmo, tasa de ahorro, gasto por categoría) y en los presupuestos, con la categoría que propone Kash. Se indica como "por revisar".
+- Arriba del dashboard ves cuándo se leyó el banco por última vez y cuántos movimientos tienes por revisar; el menú *Nuevos del banco* lleva el mismo contador.
+- En *Mi perfil → Conexión con tu banco* puedes activar **Crear solos los movimientos claros**: lo que encaja con una regla se crea sin pasar por la bandeja. Lo ves en *Nuevos del banco* y puedes deshacerlo.
+- Lo que apuntes a mano lleva un ✓ cuando el banco lo confirma. Si a los 5 días no aparece en el banco, *Nuevos del banco* te avisa para que lo revises.
+- Los cargos que el banco aún no ha contabilizado llegan marcados como *Pendiente en el banco* y se sustituyen solos cuando se contabilizan.
+- Un objetivo de ahorro puede ligarse a una cuenta: su progreso es el saldo de esa cuenta.
 
 > **Para cargar un año:** importa primero un solo mes y crea reglas para todo lo que se repite. Después importa el resto del año: casi todo saldrá categorizado y solo tendrás que revisar lo que quede sin categoría.
 
@@ -106,7 +115,7 @@ En el menú de usuario → *Mi perfil* puedes:
 
 **¿Por qué mi tasa de ahorro sale del 100 % o muy negativa?** Faltan movimientos ese mes: hay ingresos sin gastos, o al revés. Completa el mes, por ejemplo importando el extracto.
 
-**El saldo de una cuenta no coincide con el del banco.** Usa **Conciliar** en *Cuentas*: escribe el saldo del banco y Kash te muestra la diferencia y los últimos movimientos para localizar lo que falta o está duplicado. Si la diferencia no tiene explicación, desde ahí mismo puedes crear un ajuste.
+**El saldo de una cuenta no coincide con el del banco.** Usa **Conciliar** en *Cuentas*: escribe el saldo del banco y Kash te muestra la diferencia y los últimos movimientos para localizar lo que falta o está duplicado. Si la diferencia no tiene explicación, desde ahí mismo puedes crear un ajuste. En una cuenta vinculada al banco, el ajuste pone directamente el saldo real del banco, sin crear ningún movimiento.
 
 **Compro acciones y me sube el gasto del mes.** Pon esos movimientos en una categoría llamada **Inversión** (o Inversiones): Kash los excluye de las métricas de gasto e ingreso.
 

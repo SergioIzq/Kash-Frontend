@@ -1,4 +1,5 @@
-import { Component, inject, ChangeDetectionStrategy, computed, effect, signal, untracked } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy, computed, effect, signal, untracked } from '@angular/core';
+import { BandejaBancoService, haceCuanto } from '@/core/services/bandeja-banco.service';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
@@ -21,6 +22,11 @@ import { Gasto } from '@/core/models';
 import { GastoService } from '@/core/services/api/gasto.service';
 import { MovimientoExtra, MovimientoExtraService } from '@/core/services/api/movimiento-extra.service';
 import { esCategoriaInversion, fechaIsoLocal } from '@/shared/utils/prevision.util';
+import { SkeletonModule } from 'primeng/skeleton';
+import { EmptyStateComponent } from '@/shared/components/empty-state.component';
+import { PanelSkeletonComponent } from '@/shared/components/panel-skeleton.component';
+import { DashboardPreferenciasService, IdPanel, PANELES } from '../dashboard-preferencias.service';
+import { PersonalizarDashboardComponent } from '../components/personalizar-dashboard.component';
 
 type Periodo = 'hoy' | 'semana' | 'mes' | 'custom';
 
@@ -34,7 +40,7 @@ const MAX_FILAS = 5;
 @Component({
     selector: 'app-dashboard-page',
     standalone: true,
-    imports: [CommonModule, FormsModule, RouterModule, ButtonModule, TooltipModule, ChartModule, SelectButtonModule, DatePickerModule, MultiSelectModule, BasePageTemplateComponent, HideAmountPipe],
+    imports: [CommonModule, FormsModule, RouterModule, ButtonModule, TooltipModule, ChartModule, SelectButtonModule, DatePickerModule, MultiSelectModule, SkeletonModule, EmptyStateComponent, PanelSkeletonComponent, PersonalizarDashboardComponent, BasePageTemplateComponent, HideAmountPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <ngxc-base-page-template [loading]="dashboardStore.loading() && !dashboardStore.hasData()" [skeletonType]="'card'">
@@ -44,237 +50,294 @@ const MAX_FILAS = 5;
                     <div>
                         <h1 class="text-900 font-bold text-2xl m-0">Resumen</h1>
                         <span class="text-500 text-sm">{{ hoy | date: "EEEE d 'de' MMMM" | titlecase }} · quedan {{ r.diasRestantesMes }} días de mes</span>
-                    </div>
-                    <p-button icon="pi pi-refresh" severity="secondary" [text]="true" [rounded]="true" ariaLabel="Actualizar" pTooltip="Actualizar" [loading]="dashboardStore.loading()" (onClick)="refrescar()" />
-                </div>
-
-                <!-- Alertas: una franja por alerta, sin tarjetas grandes -->
-                @for (alerta of r.alertas; track alerta.titulo) {
-                    <div class="kash-alert mb-2" [attr.data-tipo]="alerta.tipo">
-                        <span>{{ alerta.icono || '⚠️' }}</span>
-                        <strong>{{ alerta.titulo }}</strong>
-                        <span class="text-600">{{ alerta.mensaje }}</span>
-                    </div>
-                }
-
-                <!-- ── KPIs ───────────────────────────────────────────── -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3 mb-4 mt-3">
-                    <!-- Margen del mes -->
-                    <div class="kash-dash-kpi">
-                        <span class="kash-dash-kpi-label" pTooltip="Ingresos del mes + ingresos programados pendientes − gastos del mes − gastos programados pendientes" tooltipPosition="top">Margen del mes <i class="pi pi-info-circle"></i></span>
-                        @if (margen(); as m) {
-                            <span class="kash-dash-kpi-value" [class.text-green-500]="m.total >= 0" [class.text-red-500]="m.total < 0">{{ m.total >= 0 ? '+' : '' }}{{ m.total | hideAmount: 'currency':undefined:'1.0-0' }}</span>
-                            <span class="kash-dash-kpi-foot">
-                                @if (m.total > 0 && m.dias > 0) {
-                                    Puedes gastar <strong>{{ m.porDia | hideAmount: 'currency':undefined:'1.0-0' }}/día</strong> sin cerrar en negativo
-                                } @else if (m.total <= 0) {
-                                    Cerrarás el mes en déficit si no recortas
+                        @if (bandeja.conectado()) {
+                            <span class="text-500 text-xs block mt-1">
+                                <i class="pi pi-building-columns"></i> Banco leído {{ haceCuanto(bandeja.ultimaLectura()) }}
+                                @if (bandeja.porRevisar()) {
+                                    · <a routerLink="/movimientos/banco" class="text-primary">{{ bandeja.porRevisar() }} por revisar</a> (ya cuentan en los números)
                                 } @else {
-                                    Último día del mes
+                                    · todo revisado
+                                }
+                                @if (bandeja.sinConfirmar().length) {
+                                    · <a routerLink="/movimientos/banco" class="text-orange-500">{{ bandeja.sinConfirmar().length }} sin confirmar por el banco</a>
                                 }
                             </span>
-                        } @else {
-                            <span class="kash-dash-kpi-value text-400">…</span>
                         }
                     </div>
-
-                    <!-- Ritmo de gasto -->
-                    <div class="kash-dash-kpi">
-                        <span class="kash-dash-kpi-label" pTooltip="Gastado este mes frente a la media de los mismos días de los 3 meses anteriores" tooltipPosition="top">Ritmo de gasto <i class="pi pi-info-circle"></i></span>
-                        <span class="kash-dash-kpi-value">{{ r.gastosMesActual | hideAmount: 'currency':undefined:'1.0-0' }}</span>
-                        <span class="kash-dash-kpi-foot">
-                            @if (ritmo(); as rm) {
-                                @if (rm.variacion != null) {
-                                    <span [class.text-red-500]="rm.variacion > 0.05" [class.text-green-600]="rm.variacion < -0.05" class="font-semibold">{{ rm.variacion > 0 ? '+' : '' }}{{ rm.variacion * 100 | number: '1.0-0' }} %</span>
-                                    vs. tu media ·
-                                }
-                                proyección {{ r.proyeccionGastosFinMes | hideAmount: 'currency':undefined:'1.0-0' }}
-                                @if (rm.subidas.length) {
-                                    <span class="block mt-1">Sube: {{ rm.subidas[0].categoriaNombre }} <span class="text-red-500">+{{ rm.subidas[0].variacion * 100 | number: '1.0-0' }} %</span></span>
-                                }
-                            } @else {
-                                proyección {{ r.proyeccionGastosFinMes | hideAmount: 'currency':undefined:'1.0-0' }}
-                            }
-                        </span>
-                    </div>
-
-                    <!-- Tasa de ahorro -->
-                    <div class="kash-dash-kpi">
-                        <span class="kash-dash-kpi-label" pTooltip="(Ingresos − gastos) / ingresos. Por encima del 20 % se considera saludable" tooltipPosition="top">Tasa de ahorro <i class="pi pi-info-circle"></i></span>
-                        @if (tasaAhorro().mes != null) {
-                            <span class="kash-dash-kpi-value" [class.text-green-500]="tasaAhorro().mes! >= 0.2" [class.text-orange-500]="tasaAhorro().mes! >= 0 && tasaAhorro().mes! < 0.2" [class.text-red-500]="tasaAhorro().mes! < 0">{{ tasaAhorro().mes! * 100 | number: '1.0-0' }} %</span>
-                        } @else {
-                            <span class="kash-dash-kpi-value text-400">—</span>
-                        }
-                        <span class="kash-dash-kpi-foot">
-                            @if (tasaAhorro().media != null) {
-                                Media 6 meses: <strong>{{ tasaAhorro().media! * 100 | number: '1.0-0' }} %</strong>
-                            } @else {
-                                Sin ingresos registrados aún
-                            }
-                        </span>
-                    </div>
-
-                    <!-- Colchón de emergencia -->
-                    <div class="kash-dash-kpi">
-                        <span class="kash-dash-kpi-label" pTooltip="Meses que podrías cubrir tus gastos medios solo con el saldo de tus cuentas. Lo recomendable es entre 3 y 6" tooltipPosition="top">Colchón <i class="pi pi-info-circle"></i></span>
-                        @if (colchon(); as c) {
-                            <span class="kash-dash-kpi-value" [class.text-green-500]="c.meses >= 6" [class.text-orange-500]="c.meses >= 3 && c.meses < 6" [class.text-red-500]="c.meses < 3">{{ c.meses | number: '1.1-1' }} <small>meses</small></span>
-                            <span class="kash-dash-kpi-foot">Gasto medio {{ c.gastoMedio | hideAmount: 'currency':undefined:'1.0-0' }}/mes</span>
-                        } @else {
-                            <span class="kash-dash-kpi-value text-400">—</span>
-                            <span class="kash-dash-kpi-foot">Faltan meses de histórico</span>
-                        }
-                    </div>
-
-                    <!-- Patrimonio neto -->
-                    <div class="kash-dash-kpi">
-                        <span class="kash-dash-kpi-label" pTooltip="Saldo de las cuentas más el valor actual de tus inversiones (convertido a euros)" tooltipPosition="top">Patrimonio neto <i class="pi pi-info-circle"></i></span>
-                        <span class="kash-dash-kpi-value">{{ patrimonio().total | hideAmount: 'currency':undefined:'1.0-0' }}</span>
-                        <span class="kash-dash-kpi-foot">
-                            Cuentas {{ r.balanceTotal | hideAmount: 'currency':undefined:'1.0-0' }}
-                            @if (patrimonio().inversiones != null) {
-                                · <a routerLink="/inversiones" class="text-primary">Inversiones {{ patrimonio().inversiones | hideAmount: 'currency':undefined:'1.0-0' }}</a>
-                            } @else if (inversiones.hasData()) {
-                                · inversiones…
-                            }
-                        </span>
+                    <div class="flex items-center gap-1">
+                        <p-button icon="pi pi-sliders-h" severity="secondary" [text]="true" [rounded]="true" ariaLabel="Personalizar el dashboard" pTooltip="Personalizar" (onClick)="personalizando.set(true)" />
+                        <p-button icon="pi pi-refresh" severity="secondary" [text]="true" [rounded]="true" ariaLabel="Actualizar" pTooltip="Actualizar" [loading]="dashboardStore.loading()" (onClick)="refrescar()" />
                     </div>
                 </div>
 
-                <!-- ── Requiere atención ──────────────────────────────── -->
-                <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-4">
-                    <div class="card kash-dash-panel">
-                        <div class="kash-dash-panel-head">
-                            <span><i class="pi pi-chart-bar"></i> Presupuestos en riesgo</span>
-                            <a routerLink="/presupuestos" class="text-primary text-sm">Ver todos</a>
-                        </div>
-                        @if (presupuestos() === null) {
-                            <span class="text-500 text-sm">Cargando…</span>
-                        } @else if (enRiesgo().length) {
-                            @for (e of enRiesgo(); track e.categoriaId) {
-                                <div class="mb-3">
-                                    <div class="flex justify-between text-sm mb-1">
-                                        <span class="font-medium">{{ e.categoriaNombre }}</span>
-                                        <span [class.text-red-500]="e.nivel === 'superado'" [class.text-orange-500]="e.nivel === 'aviso'">{{ e.gastado | hideAmount: 'currency':undefined:'1.0-0' }} / {{ e.limite | hideAmount: 'currency':undefined:'1.0-0' }}</span>
+                <!-- ── KPIs (orden y visibilidad según las preferencias) ── -->
+                @if (prefs.kpisVisibles().length) {
+                    <div class="kash-dash-kpis mb-4">
+                        @for (id of prefs.kpisVisibles(); track id) {
+                            @switch (id) {
+                                @case ('margen') {
+                                    <div class="kash-dash-kpi">
+                                        <span class="kash-dash-kpi-label" pTooltip="Ingresos del mes + ingresos programados pendientes − gastos del mes − gastos programados pendientes" tooltipPosition="top">Margen del mes <i class="pi pi-info-circle"></i></span>
+                                        @if (margen(); as m) {
+                                            <span class="kash-dash-kpi-value" [class.text-green-500]="m.total >= 0" [class.text-red-500]="m.total < 0">{{ m.total >= 0 ? '+' : '' }}{{ m.total | hideAmount: 'currency':undefined:'1.0-0' }}</span>
+                                            <span class="kash-dash-kpi-foot">
+                                                @if (m.total > 0 && m.dias > 0) {
+                                                    Puedes gastar <strong>{{ m.porDia | hideAmount: 'currency':undefined:'1.0-0' }}/día</strong> sin cerrar en negativo
+                                                } @else if (m.total <= 0) {
+                                                    Cerrarás el mes en déficit si no recortas
+                                                } @else {
+                                                    Último día del mes
+                                                }
+                                                @if (provMes().n) {
+                                                    <span class="block mt-1">Incluye {{ provMes().n }} del banco por revisar</span>
+                                                }
+                                            </span>
+                                        } @else {
+                                            <p-skeleton width="7rem" height="1.6rem" />
+                                            <p-skeleton width="80%" height="0.7rem" styleClass="mt-2" />
+                                        }
                                     </div>
-                                    <div class="kash-bar"><div [style.width.%]="barra(e)" [attr.data-nivel]="e.nivel"></div></div>
-                                </div>
+                                }
+                                @case ('ritmo') {
+                                    <div class="kash-dash-kpi">
+                                        <span class="kash-dash-kpi-label" pTooltip="Gastado este mes frente a la media de los mismos días de los 3 meses anteriores" tooltipPosition="top">Ritmo de gasto <i class="pi pi-info-circle"></i></span>
+                                        <span class="kash-dash-kpi-value">{{ r.gastosMesActual + provMes().gastos | hideAmount: 'currency':undefined:'1.0-0' }}</span>
+                                        @if (provMes().gastos) {
+                                            <span class="kash-dash-kpi-foot">Incluye {{ provMes().gastos | hideAmount: 'currency':undefined:'1.0-0' }} del banco por revisar</span>
+                                        }
+                                        <span class="kash-dash-kpi-foot">
+                                            @if (ritmo(); as rm) {
+                                                @if (rm.variacion != null) {
+                                                    <span [class.text-red-500]="rm.variacion > 0.05" [class.text-green-600]="rm.variacion < -0.05" class="font-semibold">{{ rm.variacion > 0 ? '+' : '' }}{{ rm.variacion * 100 | number: '1.0-0' }} %</span>
+                                                    vs. tu media ·
+                                                }
+                                                proyección {{ r.proyeccionGastosFinMes | hideAmount: 'currency':undefined:'1.0-0' }}
+                                                @if (rm.subidas.length) {
+                                                    <span class="block mt-1">Sube: {{ rm.subidas[0].categoriaNombre }} <span class="text-red-500">+{{ rm.subidas[0].variacion * 100 | number: '1.0-0' }} %</span></span>
+                                                }
+                                            } @else {
+                                                proyección {{ r.proyeccionGastosFinMes | hideAmount: 'currency':undefined:'1.0-0' }}
+                                            }
+                                        </span>
+                                    </div>
+                                }
+                                @case ('tasa') {
+                                    <div class="kash-dash-kpi">
+                                        <span class="kash-dash-kpi-label" pTooltip="(Ingresos − gastos) / ingresos. Por encima del 20 % se considera saludable" tooltipPosition="top">Tasa de ahorro <i class="pi pi-info-circle"></i></span>
+                                        @if (tasaAhorro().mes != null) {
+                                            <span class="kash-dash-kpi-value" [class.text-green-500]="tasaAhorro().mes! >= 0.2" [class.text-orange-500]="tasaAhorro().mes! >= 0 && tasaAhorro().mes! < 0.2" [class.text-red-500]="tasaAhorro().mes! < 0">{{ tasaAhorro().mes! * 100 | number: '1.0-0' }} %</span>
+                                        } @else {
+                                            <span class="kash-dash-kpi-value text-400">—</span>
+                                        }
+                                        <span class="kash-dash-kpi-foot">
+                                            @if (tasaAhorro().media != null) {
+                                                Media 6 meses: <strong>{{ tasaAhorro().media! * 100 | number: '1.0-0' }} %</strong>
+                                            } @else {
+                                                Sin ingresos registrados aún
+                                            }
+                                        </span>
+                                    </div>
+                                }
+                                @case ('colchon') {
+                                    <div class="kash-dash-kpi">
+                                        <span class="kash-dash-kpi-label" pTooltip="Meses que podrías cubrir tus gastos medios solo con el saldo de tus cuentas. Lo recomendable es entre 3 y 6" tooltipPosition="top">Colchón <i class="pi pi-info-circle"></i></span>
+                                        @if (colchon(); as c) {
+                                            <span class="kash-dash-kpi-value" [class.text-green-500]="c.meses >= 6" [class.text-orange-500]="c.meses >= 3 && c.meses < 6" [class.text-red-500]="c.meses < 3">{{ c.meses | number: '1.1-1' }} <small>meses</small></span>
+                                            <span class="kash-dash-kpi-foot">Gasto medio {{ c.gastoMedio | hideAmount: 'currency':undefined:'1.0-0' }}/mes</span>
+                                        } @else {
+                                            <span class="kash-dash-kpi-value text-400">—</span>
+                                            <span class="kash-dash-kpi-foot">Faltan meses de histórico</span>
+                                        }
+                                    </div>
+                                }
+                                @case ('patrimonio') {
+                                    <div class="kash-dash-kpi">
+                                        <span class="kash-dash-kpi-label" pTooltip="Saldo de las cuentas más el valor actual de tus inversiones (convertido a euros)" tooltipPosition="top">Patrimonio neto <i class="pi pi-info-circle"></i></span>
+                                        <span class="kash-dash-kpi-value">{{ patrimonio().total | hideAmount: 'currency':undefined:'1.0-0' }}</span>
+                                        <span class="kash-dash-kpi-foot">
+                                            Cuentas {{ r.balanceTotal | hideAmount: 'currency':undefined:'1.0-0' }}
+                                            @if (patrimonio().inversiones != null) {
+                                                · <a routerLink="/inversiones" class="text-primary">Inversiones {{ patrimonio().inversiones | hideAmount: 'currency':undefined:'1.0-0' }}</a>
+                                            } @else if (inversiones.hasData()) {
+                                                · inversiones…
+                                            }
+                                        </span>
+                                    </div>
+                                }
                             }
-                        } @else if (conLimite() > 0) {
-                            <div class="kash-dash-ok"><i class="pi pi-check-circle"></i> Los {{ conLimite() }} presupuestos van dentro del límite</div>
-                        } @else {
-                            <div class="text-500 text-sm flex flex-col gap-2 items-start">
-                                Sin límites mensuales definidos.
-                                <p-button label="Poner un presupuesto" icon="pi pi-plus" size="small" [outlined]="true" routerLink="/presupuestos" />
-                            </div>
                         }
-                    </div>
-
-                    <div class="card kash-dash-panel">
-                        <div class="kash-dash-panel-head">
-                            <span><i class="pi pi-calendar-clock"></i> Próximos 7 días</span>
-                            @if (proximos()?.length) {
-                                <span class="text-sm text-red-500 font-semibold">− {{ totalProximos() | hideAmount: 'currency':undefined:'1.0-0' }}</span>
-                            }
-                        </div>
-                        @if (proximos() === null) {
-                            <span class="text-500 text-sm">Cargando…</span>
-                        } @else if (proximos()!.length) {
-                            @for (m of proximos()!.slice(0, maxFilas); track $index) {
-                                <div class="kash-dash-row">
-                                    <span class="kash-dash-date">{{ m.fecha | date: 'EEE d' }}</span>
-                                    <span class="flex-1 truncate">{{ m.concepto }}</span>
-                                    <span [class.text-green-600]="m.tipo === 'ingreso'" [class.text-red-500]="m.tipo === 'gasto'" class="whitespace-nowrap">{{ m.tipo === 'ingreso' ? '+' : '−' }} {{ m.importe | hideAmount: 'currency' }}</span>
-                                </div>
-                            }
-                        } @else {
-                            <div class="kash-dash-ok"><i class="pi pi-check-circle"></i> Sin cargos programados esta semana</div>
-                        }
-                    </div>
-
-                    <div class="card kash-dash-panel">
-                        <div class="kash-dash-panel-head">
-                            <span><i class="pi pi-flag"></i> Objetivos de ahorro</span>
-                            <a routerLink="/objetivos" class="text-primary text-sm">Ver todos</a>
-                        </div>
-                        @for (o of objetivos(); track o.id) {
-                            <div class="mb-3">
-                                <div class="flex justify-between text-sm mb-1">
-                                    <span class="font-medium truncate">{{ o.nombre }}</span>
-                                    <span class="text-600">{{ progresoObjetivo(o) }} %</span>
-                                </div>
-                                <div class="kash-bar"><div [style.width.%]="progresoObjetivo(o)" data-nivel="ok"></div></div>
-                                <span class="text-xs text-500">{{ o.importeAhorrado | hideAmount: 'currency':undefined:'1.0-0' }} de {{ o.importeObjetivo | hideAmount: 'currency':undefined:'1.0-0' }}</span>
-                            </div>
-                        } @empty {
-                            <div class="text-500 text-sm flex flex-col gap-2 items-start">
-                                Sin objetivos en marcha.
-                                <p-button label="Crear objetivo" icon="pi pi-plus" size="small" [outlined]="true" routerLink="/objetivos" />
-                            </div>
-                        }
-                    </div>
-                </div>
-
-                <!-- ── Tendencia 6 meses ──────────────────────────────── -->
-                @if (tendencia(); as t) {
-                    <div class="mb-4">
-                        <div class="card kash-dash-panel">
-                            <div class="kash-dash-panel-head">
-                                <span><i class="pi pi-chart-line"></i> Últimos 6 meses</span>
-                                <span class="text-sm text-500">Ingresos, gastos y tasa de ahorro</span>
-                            </div>
-                            <div style="height: 260px">
-                                <p-chart type="bar" [data]="t" [options]="opcionesTendencia" height="260px" />
-                            </div>
-                        </div>
                     </div>
                 }
 
-                <!-- ── Movimientos y cuentas ──────────────────────────── -->
-                <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-4">
-                    <div class="card kash-dash-panel lg:col-span-2">
-                        <div class="kash-dash-panel-head">
-                            <span><i class="pi pi-th-large"></i> Gasto por categoría</span>
-                            <span class="text-sm text-red-500 font-semibold">− {{ totalCategorias() | hideAmount: 'currency' }}</span>
-                        </div>
-                        <div class="flex flex-wrap gap-2 mb-3">
-                            <p-selectbutton [options]="periodos" [ngModel]="periodo()" (ngModelChange)="periodo.set($event)" optionLabel="label" optionValue="value" [allowEmpty]="false" size="small" />
-                            @if (periodo() === 'custom') {
-                                <p-datepicker [ngModel]="rango()" (ngModelChange)="rango.set($event)" selectionMode="range" [readonlyInput]="true" dateFormat="dd/mm/yy" placeholder="Rango de fechas" size="small" appendTo="body" />
-                            }
-                            <p-multiselect [options]="etiquetasDisponibles()" [ngModel]="etiquetasSel()" (ngModelChange)="etiquetasSel.set($event ?? [])" placeholder="Etiquetas" display="chip" [showClear]="true" size="small" appendTo="body" />
-                        </div>
-                        @if (gastosPeriodo() === null) {
-                            <span class="text-500 text-sm">Cargando…</span>
-                        } @else {
-                            @for (c of porCategoria(); track c.nombre) {
-                                <div class="mb-3">
-                                    <div class="flex justify-between text-sm mb-1">
-                                        <span class="font-medium truncate">{{ c.nombre }} <span class="text-500 text-xs">· {{ c.n }} mov.</span></span>
-                                        <span class="font-semibold whitespace-nowrap">{{ c.total | hideAmount: 'currency' }}</span>
+                <!-- ── Paneles (orden y visibilidad según las preferencias) ── -->
+                <div class="kash-dash-paneles">
+                    @for (id of prefs.panelesVisibles(); track id) {
+                        @switch (id) {
+                            @case ('alertas') {
+                                @if (r.alertas.length) {
+                                    <div [class]="claseAncho(id)">
+                                        @for (alerta of r.alertas; track alerta.titulo; let ultima = $last) {
+                                            <div class="kash-alert" [class.mb-2]="!ultima" [attr.data-tipo]="alerta.tipo">
+                                                <span>{{ alerta.icono || '⚠️' }}</span>
+                                                <strong>{{ alerta.titulo }}</strong>
+                                                <span class="text-600">{{ alerta.mensaje }}</span>
+                                            </div>
+                                        }
                                     </div>
-                                    <div class="kash-bar"><div [style.width.%]="(c.total / porCategoria()[0].total) * 100" data-nivel="ok"></div></div>
+                                }
+                            }
+                            @case ('presupuestos') {
+                                <div class="card kash-dash-panel" [class]="claseAncho(id)">
+                                    <div class="kash-dash-panel-head">
+                                        <span><i class="pi pi-chart-bar"></i> Presupuestos en riesgo</span>
+                                        <a routerLink="/presupuestos" class="text-primary text-sm">Ver todos</a>
+                                    </div>
+                                    @if (presupuestos() === null) {
+                                        <app-panel-skeleton tipo="barras" [filas]="3" etiqueta="Cargando presupuestos" />
+                                    } @else if (enRiesgo().length) {
+                                        @for (e of enRiesgo(); track e.categoriaId) {
+                                            <div class="mb-3">
+                                                <div class="flex justify-between text-sm mb-1">
+                                                    <span class="font-medium">{{ e.categoriaNombre }}</span>
+                                                    <span [class.text-red-500]="e.nivel === 'superado'" [class.text-orange-500]="e.nivel === 'aviso'">{{ e.gastado | hideAmount: 'currency':undefined:'1.0-0' }} / {{ e.limite | hideAmount: 'currency':undefined:'1.0-0' }}</span>
+                                                </div>
+                                                <div class="kash-bar"><div [style.width.%]="barra(e)" [attr.data-nivel]="e.nivel"></div></div>
+                                            </div>
+                                        }
+                                    } @else if (conLimite() > 0) {
+                                        <div class="kash-dash-ok"><i class="pi pi-check-circle"></i> Los {{ conLimite() }} presupuestos van dentro del límite</div>
+                                    } @else {
+                                        <app-empty-state [compacto]="true" icon="pi pi-chart-bar" titulo="Sin límites mensuales" descripcion="Pon un tope a una categoría y te avisaremos al acercarte.">
+                                            <p-button label="Poner un presupuesto" icon="pi pi-plus" size="small" [outlined]="true" routerLink="/presupuestos" />
+                                        </app-empty-state>
+                                    }
                                 </div>
-                            } @empty {
-                                <span class="text-500 text-sm">No hay gastos en este periodo</span>
+                            }
+                            @case ('proximos') {
+                                <div class="card kash-dash-panel" [class]="claseAncho(id)">
+                                    <div class="kash-dash-panel-head">
+                                        <span><i class="pi pi-calendar-clock"></i> Próximos 7 días</span>
+                                        @if (proximos()?.length) {
+                                            <span class="text-sm text-red-500 font-semibold">− {{ totalProximos() | hideAmount: 'currency':undefined:'1.0-0' }}</span>
+                                        }
+                                    </div>
+                                    @if (proximos() === null) {
+                                        <app-panel-skeleton tipo="filas" [filas]="4" etiqueta="Cargando próximos cargos" />
+                                    } @else if (proximos()!.length) {
+                                        @for (m of proximos()!.slice(0, maxFilas); track $index) {
+                                            <div class="kash-dash-row">
+                                                <span class="kash-dash-date">{{ m.fecha | date: 'EEE d' }}</span>
+                                                <span class="flex-1 truncate">{{ m.concepto }}</span>
+                                                <span [class.text-green-600]="m.tipo === 'ingreso'" [class.text-red-500]="m.tipo === 'gasto'" class="whitespace-nowrap">{{ m.tipo === 'ingreso' ? '+' : '−' }} {{ m.importe | hideAmount: 'currency' }}</span>
+                                            </div>
+                                        }
+                                    } @else {
+                                        <div class="kash-dash-ok"><i class="pi pi-check-circle"></i> Sin cargos programados esta semana</div>
+                                    }
+                                </div>
+                            }
+                            @case ('objetivos') {
+                                <div class="card kash-dash-panel" [class]="claseAncho(id)">
+                                    <div class="kash-dash-panel-head">
+                                        <span><i class="pi pi-flag"></i> Objetivos de ahorro</span>
+                                        <a routerLink="/objetivos" class="text-primary text-sm">Ver todos</a>
+                                    </div>
+                                    @if (objetivos() === null) {
+                                        <app-panel-skeleton tipo="barras" [filas]="3" etiqueta="Cargando objetivos" />
+                                    } @else {
+                                        @for (o of objetivos()!; track o.id) {
+                                            <div class="mb-3">
+                                                <div class="flex justify-between text-sm mb-1">
+                                                    <span class="font-medium truncate">{{ o.nombre }}</span>
+                                                    <span class="text-600">{{ progresoObjetivo(o) }} %</span>
+                                                </div>
+                                                <div class="kash-bar"><div [style.width.%]="progresoObjetivo(o)" data-nivel="ok"></div></div>
+                                                <span class="text-xs text-500">{{ o.importeAhorrado | hideAmount: 'currency':undefined:'1.0-0' }} de {{ o.importeObjetivo | hideAmount: 'currency':undefined:'1.0-0' }}@if (o.cuentaNombre) { · saldo de {{ o.cuentaNombre }} }</span>
+                                            </div>
+                                        } @empty {
+                                            <app-empty-state [compacto]="true" icon="pi pi-flag" titulo="Sin objetivos en marcha" descripcion="Un viaje, un coche, un colchón para imprevistos…">
+                                                <p-button label="Crear objetivo" icon="pi pi-plus" size="small" [outlined]="true" routerLink="/objetivos" />
+                                            </app-empty-state>
+                                        }
+                                    }
+                                </div>
+                            }
+                            @case ('tendencia') {
+                                <div class="card kash-dash-panel" [class]="claseAncho(id)">
+                                    <div class="kash-dash-panel-head">
+                                        <span><i class="pi pi-chart-line"></i> Últimos 6 meses</span>
+                                        <span class="text-sm text-500">Ingresos, gastos y tasa de ahorro</span>
+                                    </div>
+                                    @if (tendencia(); as t) {
+                                        <div style="height: 260px">
+                                            <p-chart type="bar" [data]="t" [options]="opcionesTendencia" height="260px" />
+                                        </div>
+                                    } @else {
+                                        <app-empty-state [compacto]="true" icon="pi pi-chart-line" titulo="Aún no hay histórico" descripcion="En cuanto registres movimientos de varios meses verás aquí su evolución." />
+                                    }
+                                </div>
+                            }
+                            @case ('categorias') {
+                                <div class="card kash-dash-panel" [class]="claseAncho(id)">
+                                    <div class="kash-dash-panel-head">
+                                        <span><i class="pi pi-th-large"></i> Gasto por categoría</span>
+                                        <span class="text-sm text-red-500 font-semibold">− {{ totalCategorias() | hideAmount: 'currency' }}</span>
+                                    </div>
+                                    <div class="flex flex-wrap gap-2 mb-3">
+                                        <p-selectbutton [options]="periodos" [ngModel]="periodo()" (ngModelChange)="periodo.set($event)" optionLabel="label" optionValue="value" [allowEmpty]="false" size="small" />
+                                        @if (periodo() === 'custom') {
+                                            <p-datepicker [ngModel]="rango()" (ngModelChange)="rango.set($event)" selectionMode="range" [readonlyInput]="true" dateFormat="dd/mm/yy" placeholder="Rango de fechas" size="small" appendTo="body" />
+                                        }
+                                        <p-multiselect [options]="etiquetasDisponibles()" [ngModel]="etiquetasSel()" (ngModelChange)="etiquetasSel.set($event ?? [])" placeholder="Etiquetas" display="chip" [showClear]="true" size="small" appendTo="body" />
+                                    </div>
+                                    @if (gastosPeriodo() === null) {
+                                        <app-panel-skeleton tipo="barras" [filas]="4" etiqueta="Cargando gasto por categoría" />
+                                    } @else {
+                                        @for (c of porCategoria(); track c.nombre) {
+                                            <div class="mb-3">
+                                                <div class="flex justify-between text-sm mb-1">
+                                                    <span class="font-medium truncate">{{ c.nombre }} <span class="text-500 text-xs">· {{ c.n }} mov.@if (c.provisional) { · {{ c.provisional | hideAmount: 'currency' }} por revisar }</span></span>
+                                                    <span class="font-semibold whitespace-nowrap">{{ c.total | hideAmount: 'currency' }}</span>
+                                                </div>
+                                                <div class="kash-bar"><div [style.width.%]="(c.total / porCategoria()[0].total) * 100" data-nivel="ok"></div></div>
+                                            </div>
+                                        } @empty {
+                                            <app-empty-state [compacto]="true" icon="pi pi-receipt" titulo="Sin gastos en este periodo" descripcion="Prueba con otro periodo o quita el filtro de etiquetas." />
+                                        }
+                                    }
+                                </div>
+                            }
+                            @case ('cuentas') {
+                                <div class="card kash-dash-panel" [class]="claseAncho(id)">
+                                    <div class="kash-dash-panel-head">
+                                        <span><i class="pi pi-wallet"></i> Cuentas</span>
+                                        <a routerLink="/cuentas" class="text-primary text-sm">Gestionar</a>
+                                    </div>
+                                    @for (c of r.cuentas; track c.id) {
+                                        <div class="kash-dash-row">
+                                            <span class="flex-1 truncate">{{ c.nombre }}</span>
+                                            <span class="font-semibold whitespace-nowrap" [class.text-red-500]="c.saldo < 0">{{ c.saldo | hideAmount: 'currency' }}</span>
+                                        </div>
+                                    } @empty {
+                                        <app-empty-state [compacto]="true" icon="pi pi-credit-card" titulo="Sin cuentas" descripcion="Crea una cuenta para empezar a registrar movimientos.">
+                                            <p-button label="Nueva cuenta" icon="pi pi-plus" size="small" [outlined]="true" routerLink="/cuentas" />
+                                        </app-empty-state>
+                                    }
+                                </div>
                             }
                         }
-                    </div>
-
-                    <div class="card kash-dash-panel">
-                        <div class="kash-dash-panel-head">
-                            <span><i class="pi pi-wallet"></i> Cuentas</span>
-                            <a routerLink="/cuentas" class="text-primary text-sm">Gestionar</a>
-                        </div>
-                        @for (c of r.cuentas; track c.id) {
-                            <div class="kash-dash-row">
-                                <span class="flex-1 truncate">{{ c.nombre }}</span>
-                                <span class="font-semibold whitespace-nowrap" [class.text-red-500]="c.saldo < 0">{{ c.saldo | hideAmount: 'currency' }}</span>
-                            </div>
-                        }
-                    </div>
+                    }
                 </div>
+
+                @if (!prefs.kpisVisibles().length && !prefs.panelesVisibles().length) {
+                    <div class="card">
+                        <app-empty-state icon="pi pi-eye-slash" titulo="Has ocultado todo el dashboard" descripcion="Vuelve a mostrar los indicadores y paneles que quieras ver.">
+                            <p-button label="Personalizar" icon="pi pi-sliders-h" (onClick)="personalizando.set(true)" />
+                        </app-empty-state>
+                    </div>
+                }
+
+                <app-personalizar-dashboard [(visible)]="personalizando" />
             }
         </ngxc-base-page-template>
     `
@@ -288,9 +351,21 @@ export class DashboardPage extends BasePageComponent {
     private readonly layout = inject(LayoutService);
     private readonly gastoService = inject(GastoService);
     private readonly extraService = inject(MovimientoExtraService);
+    readonly bandeja = inject(BandejaBancoService);
+    readonly haceCuanto = haceCuanto;
+    private readonly cargaBandeja = this.bandeja.cargar();
+
+    /** Lo del banco aún por revisar en lo que va de mes: ya cuenta en margen, ritmo y tasa de ahorro. */
+    provMes = computed(() => {
+        const hoy = new Date();
+        return this.bandeja.totales(new Date(hoy.getFullYear(), hoy.getMonth(), 1), hoy);
+    });
 
     protected override loadingSignal = this.dashboardStore.loading;
     protected override skeletonType = 'card' as const;
+
+    readonly prefs = inject(DashboardPreferenciasService);
+    readonly personalizando = signal(false);
 
     readonly hoy = new Date();
     readonly maxFilas = MAX_FILAS;
@@ -300,7 +375,8 @@ export class DashboardPage extends BasePageComponent {
     ritmo = signal<ResumenMensual | null>(null);
     presupuestos = signal<EstadoPresupuesto[] | null>(null);
     proximos = signal<MovimientoPrevisto[] | null>(null);
-    objetivos = signal<ObjetivoAhorro[]>([]);
+    /** null mientras carga. */
+    objetivos = signal<ObjetivoAhorro[] | null>(null);
     /** Tipos de cambio a EUR por moneda (USD → 0,92…) para sumar inversiones a las cuentas. */
     private cambios = signal<Record<string, number>>({ EUR: 1 });
 
@@ -340,7 +416,7 @@ export class DashboardPage extends BasePageComponent {
     porCategoria = computed(() => {
         const sel = this.etiquetasSel();
         const extras = this.extrasGasto();
-        const grupos = new Map<string, { nombre: string; total: number; n: number }>();
+        const grupos = new Map<string, { nombre: string; total: number; n: number; provisional: number }>();
         for (const g of this.gastosPeriodo() ?? []) {
             if (esCategoriaInversion(g.categoriaNombre)) continue;
             if (sel.length) {
@@ -348,10 +424,24 @@ export class DashboardPage extends BasePageComponent {
                 if (!sel.some((t) => tags.includes(t))) continue;
             }
             const nombre = g.categoriaNombre || 'Sin categoría';
-            const grupo = grupos.get(nombre) ?? { nombre, total: 0, n: 0 };
+            const grupo = grupos.get(nombre) ?? { nombre, total: 0, n: 0, provisional: 0 };
             grupo.total += g.importe;
             grupo.n++;
             grupos.set(nombre, grupo);
+        }
+        // Lo del banco por revisar (sin filtro de etiquetas: aún no tiene).
+        const f = this.fechas();
+        if (f && !sel.length) {
+            for (const p of this.bandeja.provisionales()) {
+                const dia = p.fecha.slice(0, 10);
+                if (p.tipo !== 'gasto' || dia < fechaIsoLocal(f[0]) || dia > fechaIsoLocal(f[1]) || esCategoriaInversion(p.categoriaNombre)) continue;
+                const nombre = p.categoriaNombre || 'Sin categoría';
+                const grupo = grupos.get(nombre) ?? { nombre, total: 0, n: 0, provisional: 0 };
+                grupo.total += p.importe;
+                grupo.provisional += p.importe;
+                grupo.n++;
+                grupos.set(nombre, grupo);
+            }
         }
         return [...grupos.values()].sort((a, b) => b.total - a.total);
     });
@@ -390,6 +480,7 @@ export class DashboardPage extends BasePageComponent {
 
     refrescar(): void {
         this.dashboardStore.refresh();
+        this.bandeja.cargar(true);
         this.planificacion.invalidar();
         this.cargarPlanificacion();
         const f = this.fechas();
@@ -421,7 +512,8 @@ export class DashboardPage extends BasePageComponent {
         const r = this.dashboardStore.resumen();
         const p = this.prevision();
         if (!r || !p) return null;
-        const total = r.ingresosMesActual + p.ingresosPrevistos - r.gastosMesActual - p.gastosPrevistos;
+        const prov = this.provMes();
+        const total = r.ingresosMesActual + prov.ingresos + p.ingresosPrevistos - r.gastosMesActual - prov.gastos - p.gastosPrevistos;
         const dias = r.diasRestantesMes;
         return { total, dias, porDia: dias > 0 ? total / dias : 0 };
     });
@@ -433,7 +525,9 @@ export class DashboardPage extends BasePageComponent {
         const ingresos6 = historico.reduce((t, h) => t + h.totalIngresos, 0);
         const balance6 = historico.reduce((t, h) => t + h.balance, 0);
         return {
-            mes: r && r.ingresosMesActual > 0 ? r.balanceMesActual / r.ingresosMesActual : null,
+            mes: r && r.ingresosMesActual + this.provMes().ingresos > 0
+                ? (r.balanceMesActual + this.provMes().ingresos - this.provMes().gastos) / (r.ingresosMesActual + this.provMes().ingresos)
+                : null,
             media: ingresos6 > 0 ? balance6 / ingresos6 : null
         };
     });
@@ -515,11 +609,17 @@ export class DashboardPage extends BasePageComponent {
         }
     };
 
+    /** Columnas que ocupa cada panel en pantallas grandes (clases literales para que Tailwind las genere). */
+    claseAncho(id: IdPanel): string {
+        const ancho = PANELES.find((p) => p.id === id)?.ancho ?? 1;
+        return ancho === 3 ? 'lg:col-span-3' : ancho === 2 ? 'lg:col-span-2' : 'lg:col-span-1';
+    }
+
     barra(e: EstadoPresupuesto): number {
         return Math.min(100, Math.round((e.porcentaje ?? 0) * 100));
     }
 
     progresoObjetivo(o: ObjetivoAhorro): number {
-        return Math.min(100, Math.round((o.importeAhorrado / o.importeObjetivo) * 100));
+        return Math.max(0, Math.min(100, Math.round((o.importeAhorrado / o.importeObjetivo) * 100)));
     }
 }

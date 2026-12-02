@@ -159,7 +159,7 @@ import { ConfiguracionBancaComponent } from '@/features/cuentas/components/confi
                     </p>
                     <div class="flex items-center gap-2">
                         <input pInputText [value]="apiToken()" readonly class="w-full flex-1" />
-                        <p-button icon="pi pi-copy" (onClick)="onCopyToken()" [outlined]="true"></p-button>
+                        <p-button ariaLabel="Copiar token" icon="pi pi-copy" (onClick)="onCopyToken()" [outlined]="true"></p-button>
                     </div>
                 </div>
 

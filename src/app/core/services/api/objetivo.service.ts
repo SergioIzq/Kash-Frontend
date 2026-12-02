@@ -12,9 +12,12 @@ export interface ObjetivoAhorro {
     importeAhorrado: number;
     fechaLimite: string | null;
     fechaCreacion: string;
+    /** Cuenta ligada: importeAhorrado es su saldo y no se aporta a mano. */
+    cuentaId?: string | null;
+    cuentaNombre?: string | null;
 }
 
-export type ObjetivoAhorroDatos = Pick<ObjetivoAhorro, 'nombre' | 'importeObjetivo' | 'importeAhorrado' | 'fechaLimite'>;
+export type ObjetivoAhorroDatos = Pick<ObjetivoAhorro, 'nombre' | 'importeObjetivo' | 'importeAhorrado' | 'fechaLimite' | 'cuentaId'>;
 
 @Injectable({ providedIn: 'root' })
 export class ObjetivoService {

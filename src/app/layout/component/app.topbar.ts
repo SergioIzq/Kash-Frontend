@@ -7,13 +7,14 @@ import { AvatarModule } from 'primeng/avatar';
 import { AppConfigurator } from './app.configurator';
 import { AppLogo } from './app.logo';
 import { AppBusquedaGlobal } from './app.busqueda-global';
+import { AppNotificaciones } from './app.notificaciones';
 import { LayoutService } from '../service/layout.service';
 import { AuthStore } from '../../core/stores/auth.store';
 
 @Component({
     selector: 'app-topbar',
     standalone: true,
-    imports: [RouterModule, CommonModule, StyleClassModule, AvatarModule, AppConfigurator, AppLogo, AppBusquedaGlobal],
+    imports: [RouterModule, CommonModule, StyleClassModule, AvatarModule, AppConfigurator, AppLogo, AppBusquedaGlobal, AppNotificaciones],
     styles: [
         `
             :host ::ng-deep .custom-avatar {
@@ -57,7 +58,7 @@ import { AuthStore } from '../../core/stores/auth.store';
     ],
     template: ` <div class="layout-topbar">
         <div class="layout-topbar-logo-container">
-            <button class="layout-menu-button layout-topbar-action" (click)="layoutService.onMenuToggle()">
+            <button type="button" class="layout-menu-button layout-topbar-action" aria-label="Abrir o cerrar menú" (click)="layoutService.onMenuToggle()">
                 <i class="pi pi-bars"></i>
             </button>
             <a class="layout-topbar-logo" routerLink="/">
@@ -69,18 +70,22 @@ import { AuthStore } from '../../core/stores/auth.store';
         <div class="layout-topbar-actions">
             <div class="layout-config-menu">
                 <app-busqueda-global />
-                <button type="button" class="layout-topbar-action" routerLink="/alta-rapida" title="Alta rápida de gasto o ingreso">
+                <app-notificaciones />
+                <button type="button" class="layout-topbar-action" routerLink="/alta-rapida" title="Alta rápida de gasto o ingreso" aria-label="Alta rápida de gasto o ingreso">
                     <i class="pi pi-plus"></i>
                 </button>
-                <button type="button" class="layout-topbar-action" (click)="toggleDarkMode()">
+                <button type="button" class="layout-topbar-action" (click)="toggleDarkMode()" [attr.aria-label]="layoutService.isDarkTheme() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'" [title]="layoutService.isDarkTheme() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'">
                     <i [ngClass]="{ 'pi ': true, 'pi-moon': layoutService.isDarkTheme(), 'pi-sun': !layoutService.isDarkTheme() }"></i>
                 </button>
-                <button type="button" class="layout-topbar-action" (click)="layoutService.toggleAmountsVisibility()" [title]="layoutService.isAmountsHidden() ? 'Mostrar importes' : 'Ocultar importes'">
+                <button type="button" class="layout-topbar-action" (click)="layoutService.toggleAmountsVisibility()" [title]="layoutService.isAmountsHidden() ? 'Mostrar importes' : 'Ocultar importes'" [attr.aria-label]="layoutService.isAmountsHidden() ? 'Mostrar importes' : 'Ocultar importes'" [attr.aria-pressed]="layoutService.isAmountsHidden()">
                     <i [ngClass]="{ 'pi ': true, 'pi-eye-slash': layoutService.isAmountsHidden(), 'pi-eye': !layoutService.isAmountsHidden() }"></i>
                 </button>
                 <div class="relative">
                     <button
+                        type="button"
                         class="layout-topbar-action layout-topbar-action-highlight"
+                        aria-label="Personalizar colores"
+                        title="Personalizar colores"
                         pStyleClass="@next"
                         enterFromClass="hidden"
                         enterActiveClass="animate-scalein"
@@ -94,7 +99,7 @@ import { AuthStore } from '../../core/stores/auth.store';
                 </div>
             </div>
 
-            <button class="layout-topbar-menu-button layout-topbar-action" pStyleClass="@next" enterFromClass="hidden" enterActiveClass="animate-scalein" leaveToClass="hidden" leaveActiveClass="animate-fadeout" [hideOnOutsideClick]="true">
+            <button type="button" class="layout-topbar-menu-button layout-topbar-action" aria-label="Más opciones" pStyleClass="@next" enterFromClass="hidden" enterActiveClass="animate-scalein" leaveToClass="hidden" leaveActiveClass="animate-fadeout" [hideOnOutsideClick]="true">
                 <i class="pi pi-ellipsis-v"></i>
             </button>
 

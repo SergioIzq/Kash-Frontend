@@ -1,4 +1,6 @@
 import { Component, inject, ChangeDetectionStrategy, signal, computed, effect, ViewChild, OnDestroy, HostListener } from '@angular/core';
+import { BandejaBancoService } from '@/core/services/bandeja-banco.service';
+import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -21,7 +23,8 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { IngresosStore } from '../stores/ingresos.store';
 import { Ingreso, IngresoCreate } from '@/core/models';
 import { HttpErrorLike } from '@/core/models/error-response.model';
-import { IngresoFormModalComponent } from '../components/ingreso-form-modal.component';
+import { IngresoFormModalComponent, IngresoGuardado } from '../components/ingreso-form-modal.component';
+import { MovimientoExtraService } from '@/core/services/api/movimiento-extra.service';
 import { BasePageComponent, BasePageTemplateComponent, HelpGlossaryComponent, GlossaryConfig, ListLazyLoadEvent } from '@sergioizq/ngx-crud-ui';
 import { DataViewModule } from 'primeng/dataview';
 import { PopoverModule } from 'primeng/popover';
@@ -41,7 +44,7 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
 @Component({
     selector: 'app-ingresos-list-page',
     standalone: true,
-    imports: [
+    imports: [EmptyStateComponent,
         CommonModule,
         FormsModule,
         ButtonModule,
@@ -342,6 +345,10 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
                             <div class="flex flex-col gap-1 min-w-0">
                                 <div class="flex flex-wrap items-center gap-2">
                                     <span class="font-semibold text-900">{{ ingreso.conceptoNombre }}</span>
+                                    @if (bandeja.confirmados().has(ingreso.id)) { <i class="pi pi-verified text-green-600 text-sm" pTooltip="Confirmado por el banco" aria-label="Confirmado por el banco"></i> }
+                                    @if (adjuntos().get(ingreso.id); as url) {
+                                        <a [href]="url" target="_blank" rel="noopener" class="text-primary" title="Ver factura" aria-label="Ver factura" (click)="$event.stopPropagation()"><i class="pi pi-paperclip text-xs"></i></a>
+                                    }
                                 </div>
                                 @if (ingreso.clienteNombre || ingreso.descripcion) {
                                     <span class="text-sm text-500">{{ ingreso.clienteNombre }}@if (ingreso.clienteNombre && ingreso.descripcion) { · }{{ ingreso.descripcion }}</span>
@@ -373,7 +380,7 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
                         <div class="kash-list-item" role="button" tabindex="0" (click)="editIngreso(ingreso)" (keydown.enter)="editIngreso(ingreso)">
                             <div class="kash-list-icon kash-list-icon-ingreso"><i class="pi pi-arrow-down-left"></i></div>
                             <div class="flex-1 min-w-0">
-                                <div class="font-semibold text-900 truncate">{{ ingreso.conceptoNombre }}</div>
+                                <div class="font-semibold text-900 truncate">{{ ingreso.conceptoNombre }} @if (bandeja.confirmados().has(ingreso.id)) { <i class="pi pi-verified text-green-600 text-sm" pTooltip="Confirmado por el banco" aria-label="Confirmado por el banco"></i> }@if (adjuntos().has(ingreso.id)) { <i class="pi pi-paperclip text-xs text-primary ml-1" aria-label="Con factura adjunta"></i> }</div>
                                 <div class="text-xs text-500 truncate">{{ ingreso.fecha | date: 'd MMM yyyy' }}@if (ingreso.clienteNombre) { · {{ ingreso.clienteNombre }} }@if (ingreso.cuentaNombre) { · {{ ingreso.cuentaNombre }} }</div>
                             </div>
                             <div class="flex items-center gap-1">
@@ -384,17 +391,12 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
                     </ng-template>
 
                     <ng-template #vacioIngreso let-titulo>
-                        <div class="kash-empty">
-                            <div class="kash-empty-icon"><i class="pi pi-inbox"></i></div>
-                            <p class="text-900 font-semibold text-lg m-0">{{ titulo }}</p>
-                            <p class="text-500 m-0">Registra un ingreso nuevo o prueba con otro periodo o filtros.</p>
-                            <div class="flex flex-wrap gap-2 justify-center mt-2">
-                                <p-button label="Nuevo ingreso" icon="pi pi-plus" (onClick)="openNew()" />
-                                @if (vista() === 'periodo' && hayFiltros()) {
-                                    <p-button label="Limpiar filtros" icon="pi pi-filter-slash" [text]="true" (onClick)="limpiarFiltros()" />
-                                }
-                            </div>
-                        </div>
+                        <app-empty-state icon="pi pi-money-bill" [titulo]="titulo" descripcion="Registra un ingreso nuevo o prueba con otro periodo o filtros.">
+                            <p-button label="Nuevo ingreso" icon="pi pi-plus" (onClick)="openNew()" />
+                            @if (vista() === 'periodo' && hayFiltros()) {
+                                <p-button label="Limpiar filtros" icon="pi pi-filter-slash" [text]="true" (onClick)="limpiarFiltros()" />
+                            }
+                        </app-empty-state>
                     </ng-template>
 
                     <p-menu #menuAcciones [model]="accionesMenu" [popup]="true" appendTo="body" />
@@ -414,11 +416,16 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
 })
 export class IngresosListPage extends BasePageComponent implements OnDestroy {
     ingresosStore = inject(IngresosStore);
+    readonly bandeja = inject(BandejaBancoService);
+    private readonly cargaBandeja = this.bandeja.cargar();
     protected readonly layout = inject(LayoutService);
     private readonly deshacer = inject(DeshacerService);
     private readonly ingresoService = inject(IngresoService);
     private readonly route = inject(ActivatedRoute);
     private readonly router = inject(Router);
+    private readonly movimientoExtraService = inject(MovimientoExtraService);
+    /** Url de la factura adjunta por id de ingreso. */
+    readonly adjuntos = signal<Map<string, string>>(new Map());
 
     protected override loadingSignal = this.ingresosStore.loading;
     protected override skeletonType = 'table' as const;
@@ -542,6 +549,7 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
 
     constructor() {
         super();
+        this.cargarAdjuntos();
         // Configurar búsqueda con debounce de 500ms
         this.searchSubject.pipe(debounceTime(500), distinctUntilChanged()).subscribe((searchValue) => {
             this.searchTerm.set(searchValue);
@@ -573,6 +581,11 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
         this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
             const id = params.get('editar');
             if (id) this.abrirParaEditar(id);
+            // ?nuevo=1 (atajo I desde cualquier pantalla): abre el alta y limpia el parámetro.
+            if (params.get('nuevo')) {
+                this.openNew();
+                this.router.navigate([], { queryParams: { nuevo: null }, queryParamsHandling: 'merge', replaceUrl: true });
+            }
         });
 
         // Cargar el último periodo usado (o "Hoy") de la tabla de movimientos
@@ -726,15 +739,19 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
 
     // El panel solo se cierra cuando el servidor confirma: si falla, el usuario no pierde lo escrito
     // (el interceptor HTTP ya muestra el error).
-    async onSaveIngreso(ingreso: Partial<Ingreso>, yNuevo = false) {
+    async onSaveIngreso(guardado: IngresoGuardado, yNuevo = false) {
+        // La factura no forma parte del ingreso en la API: se sube aparte tras guardarlo.
+        const { factura, ...ingreso } = guardado;
         this.guardandoIngreso.set(true);
         try {
             if (ingreso.id) {
                 await this.ingresosStore.updateIngreso({ id: ingreso.id, ingreso });
+                await this.subirFactura(ingreso.id, factura);
                 this.showSuccess('Ingreso actualizado correctamente');
                 this.hideDialog();
             } else {
-                await this.crearIngreso(ingreso);
+                const nuevoId = await this.crearIngreso(ingreso);
+                await this.subirFactura(nuevoId, factura);
                 this.showSuccess('Ingreso creado correctamente');
                 this.habitualesRefresco.update((v) => v + 1);
                 if (yNuevo) {
@@ -759,7 +776,26 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
         }
     }
 
-    private crearIngreso(ingreso: Partial<Ingreso>): Promise<unknown> {
+    /** Si falla la subida el ingreso ya está guardado: se avisa sin deshacer nada. */
+    private async subirFactura(ingresoId: string, factura: File | null | undefined): Promise<void> {
+        if (!factura) return;
+        try {
+            // Solo el archivo: los demás datos extra (etiquetas, parte compartida) no se tocan.
+            await this.movimientoExtraService.guardar('ingreso', ingresoId, { etiquetas: [], personaId: null, importePersona: null, ticket: factura }, false);
+            this.cargarAdjuntos();
+        } catch {
+            this.showWarning('El ingreso se guardó, pero no se pudo subir la factura.');
+        }
+    }
+
+    private cargarAdjuntos(): void {
+        this.movimientoExtraService
+            .porMovimiento('ingreso')
+            .then((mapa) => this.adjuntos.set(new Map([...mapa].filter(([, x]) => !!x.adjuntoUrl).map(([id, x]) => [id, x.adjuntoUrl!]))))
+            .catch(() => undefined);
+    }
+
+    private crearIngreso(ingreso: Partial<Ingreso>): Promise<string> {
         const ingresoCreate: IngresoCreate = {
             conceptoId: ingreso.conceptoId!,
             conceptoNombre: ingreso.conceptoNombre!,
