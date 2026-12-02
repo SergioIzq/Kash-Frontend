@@ -8,6 +8,7 @@ import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { MessageService, ConfirmationService } from 'primeng/api';
 import { Proveedor } from '@/core/models/proveedor.model';
 import { ProveedorStore } from '@/features/proveedores/store/proveedor.store';
+import { AvisoService } from '@/core/services/aviso.service';
 
 @Component({
     selector: 'app-proveedor-create-modal',
@@ -60,6 +61,7 @@ export class ProveedorCreateModalComponent {
     private messageService = inject(MessageService);
     private proveedorStore = inject(ProveedorStore);
     private confirmationService = inject(ConfirmationService);
+    private readonly avisos = inject(AvisoService);
 
     // Inputs/Outputs
     visible = input<boolean>(false);
@@ -98,7 +100,7 @@ export class ProveedorCreateModalComponent {
             return;
         }
 
-        this.confirmationService.confirm({
+        this.avisos.confirmar({
             message: `¿Está seguro que desea crear el proveedor "${this.nombre.trim()}"?`,
             header: 'Confirmar Creación',
             icon: 'pi pi-exclamation-triangle',
@@ -107,7 +109,7 @@ export class ProveedorCreateModalComponent {
             accept: () => {
                 this.confirmedCreate();
             }
-        });
+        }, this.confirmationService);
     }
 
     private confirmedCreate() {

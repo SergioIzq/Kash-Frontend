@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, effect, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterModule } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -82,4 +82,14 @@ export class AppTabbar {
 
     /** Punto en "Más" cuando hay movimientos del banco por revisar (su contador vive en el menú lateral). */
     readonly pendientes = computed(() => this.bandeja.porRevisar() > 0);
+
+    constructor() {
+        // Número sobre el icono de la app instalada (Android, iOS 16.4+, escritorio): lo pendiente de revisar.
+        effect(() => {
+            const n = this.bandeja.porRevisar();
+            const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+            if (!nav.setAppBadge) return;
+            (n > 0 ? nav.setAppBadge(n) : nav.clearAppBadge!()).catch(() => undefined);
+        });
+    }
 }

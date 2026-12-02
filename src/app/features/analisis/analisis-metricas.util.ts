@@ -177,11 +177,43 @@ export function puntosSparkline(serie: number[], ancho: number, alto: number): s
     return serie.map((v, i) => `${(i * paso).toFixed(1)},${(alto - ((v - min) / rango) * alto).toFixed(1)}`).join(' ');
 }
 
-/** CSV con ";" y coma decimal, que Excel en español abre bien (con BOM para los acentos). */
-export function aCsv(cabecera: string[], filas: (string | number)[][]): string {
-    const celda = (v: string | number) => {
-        const s = typeof v === 'number' ? v.toFixed(2).replace('.', ',') : v;
-        return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    };
-    return '﻿' + [cabecera, ...filas].map((f) => f.map(celda).join(';')).join('\r\n');
+export type FormatoColumna = 'texto' | 'euros' | 'porcentaje';
+
+export interface ColumnaExcel {
+    titulo: string;
+    formato?: FormatoColumna;
+}
+
+const FORMATOS_EXCEL: Record<FormatoColumna, string | undefined> = {
+    texto: undefined,
+    euros: '#,##0.00 "€";-#,##0.00 "€"',
+    porcentaje: '0.0%'
+};
+
+/**
+ * Libro .xlsx de una hoja: cabecera en negrita y fija, autofiltro y formato numérico por columna.
+ * ExcelJS se carga bajo demanda para no engordar el bundle inicial.
+ * Los porcentajes se esperan como fracción (0,25 = 25 %).
+ */
+export async function aExcel(hoja: string, columnas: ColumnaExcel[], filas: (string | number)[][]): Promise<Blob> {
+    const { Workbook } = await import('exceljs');
+    const libro = new Workbook();
+    libro.creator = 'Kash';
+    libro.created = new Date();
+    const ws = libro.addWorksheet(hoja.slice(0, 31), { views: [{ state: 'frozen', ySplit: 1 }] });
+
+    ws.columns = columnas.map((c, i) => {
+        const numFmt = FORMATOS_EXCEL[c.formato ?? 'texto'];
+        const largo = Math.max(c.titulo.length, ...filas.map((f) => (typeof f[i] === 'number' ? 12 : String(f[i] ?? '').length)));
+        return { header: c.titulo, width: Math.min(Math.max(largo + 2, 10), 45), style: numFmt ? { numFmt } : {} };
+    });
+    filas.forEach((f) => ws.addRow(f));
+
+    const cabecera = ws.getRow(1);
+    cabecera.font = { bold: true };
+    cabecera.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFEFEC' } };
+    ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: columnas.length } };
+
+    const buffer = await libro.xlsx.writeBuffer();
+    return new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }

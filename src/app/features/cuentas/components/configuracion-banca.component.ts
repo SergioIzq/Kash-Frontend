@@ -5,8 +5,9 @@ import { RouterModule } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { CheckboxModule } from 'primeng/checkbox';
-import { MessageService, ConfirmationService } from 'primeng/api';
+import { MessageService } from 'primeng/api';
 import { BancaService, ConfiguracionBanca } from '@/core/services/api/banca.service';
+import { AvisoService } from '@/core/services/aviso.service';
 
 /**
  * Credenciales de la aplicación de Enable Banking de cada usuario (Mi perfil).
@@ -84,7 +85,7 @@ import { BancaService, ConfiguracionBanca } from '@/core/services/api/banca.serv
 export class ConfiguracionBancaComponent {
     private readonly banca = inject(BancaService);
     private readonly messages = inject(MessageService);
-    private readonly confirmation = inject(ConfirmationService);
+    private readonly avisos = inject(AvisoService);
 
     config = signal<ConfiguracionBanca | null>(null);
     cargando = signal(true);
@@ -122,7 +123,7 @@ export class ConfiguracionBancaComponent {
     }
 
     borrar(): void {
-        this.confirmation.confirm({
+        this.avisos.confirmar({
             header: 'Desconectar todo',
             message: 'Se borrarán tus credenciales de Enable Banking, las conexiones con tus bancos y los movimientos pendientes de revisar. Los gastos e ingresos ya creados no se tocan.',
             icon: 'pi pi-exclamation-triangle',

@@ -6,8 +6,9 @@ import { DialogModule } from 'primeng/dialog';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { MoneyInputComponent } from '@/shared/components';
-import { MessageService } from 'primeng/api';
+
 import { Cuenta } from '@/core/models/cuenta.model';
+import { AvisoService } from '@/core/services/aviso.service';
 
 @Component({
     selector: 'app-cuenta-form-modal',
@@ -74,7 +75,7 @@ export class CuentaFormModalComponent {
     /** Hay peticiones HTTP en curso: deshabilita Guardar y evita envíos dobles. */
     protected readonly guardandoPeticion = inject(LoadingService).loading;
 
-    private messageService = inject(MessageService);
+    private readonly avisos = inject(AvisoService);
 
     // Inputs/Outputs
     visible = input<boolean>(false);
@@ -129,11 +130,7 @@ export class CuentaFormModalComponent {
 
         // Validaciones
         if (!this.formData.nombre?.trim() || this.formData.saldo === undefined || this.formData.saldo === null) {
-            this.messageService.add({
-                severity: 'warn',
-                summary: 'Advertencia',
-                detail: 'Por favor complete todos los campos requeridos'
-            });
+            this.avisos.invalido('Por favor complete todos los campos requeridos');
             return;
         }
 

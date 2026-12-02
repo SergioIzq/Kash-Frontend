@@ -10,12 +10,12 @@ import { DatePickerModule } from 'primeng/datepicker';
 import { SelectModule } from 'primeng/select';
 import { TooltipModule } from 'primeng/tooltip';
 import { TagModule } from 'primeng/tag';
-import { ConfirmationService, MessageService } from 'primeng/api';
+import { ConfirmationService } from 'primeng/api';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { ToastModule } from 'primeng/toast';
 
 import { Inversion, InversionCreate, TipoInversion, TIPOS_INVERSION_CONFIG } from '@/core/models/inversion.model';
 import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
+import { AvisoService } from '@/core/services/aviso.service';
 
 interface InversionFormData {
     id?: string;
@@ -69,10 +69,9 @@ function emptyForm(): InversionFormData {
         TooltipModule,
         TagModule,
         ConfirmDialogModule,
-        ToastModule,
         HideAmountPipe
     ],
-    providers: [ConfirmationService, MessageService],
+    providers: [ConfirmationService],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <p-drawer
@@ -285,11 +284,11 @@ function emptyForm(): InversionFormData {
         </p-drawer>
 
         <p-confirmdialog />
-        <p-toast position="bottom-center" />
     `
 })
 export class InversionFormModalComponent {
     private readonly confirmationService = inject(ConfirmationService);
+    private readonly avisos = inject(AvisoService);
 
     // Inputs / Outputs
     visible = model.required<boolean>();
@@ -389,12 +388,13 @@ export class InversionFormModalComponent {
 
     onCancel(): void {
         if (this.hasUnsavedChanges()) {
-            this.confirmationService.confirm({
+            this.avisos.confirmar({
                 message: '¿Descartar los cambios?',
                 header: 'Cambios sin guardar',
                 icon: 'pi pi-exclamation-triangle',
                 acceptLabel: 'Sí, descartar',
                 rejectLabel: 'Seguir editando',
+                destructivo: true,
                 accept: () => this.closeDrawer(),
                 reject: () => {
                     // No hay nada que reabrir: [visible] es de lectura unidireccional sobre
@@ -402,7 +402,7 @@ export class InversionFormModalComponent {
                     // que emite el propio p-drawer al hacer clic en el mask/Escape lo
                     // intercepta handleDrawerHide() antes de aplicarlo).
                 }
-            });
+            }, this.confirmationService);
         } else {
             this.closeDrawer();
         }

@@ -8,6 +8,7 @@ import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { MessageService, ConfirmationService } from 'primeng/api';
 import { Categoria } from '@/core/models/categoria.model';
 import { CategoriaStore } from '@/features/categorias/store/categoria.store';
+import { AvisoService } from '@/core/services/aviso.service';
 
 @Component({
     selector: 'app-categoria-create-modal',
@@ -60,6 +61,7 @@ export class CategoriaCreateModalComponent {
     private messageService = inject(MessageService);
     private categoriaStore = inject(CategoriaStore);
     private confirmationService = inject(ConfirmationService);
+    private readonly avisos = inject(AvisoService);
 
     // Inputs/Outputs
     visible = input<boolean>(false);
@@ -99,7 +101,7 @@ export class CategoriaCreateModalComponent {
             return;
         }
 
-        this.confirmationService.confirm({
+        this.avisos.confirmar({
             message: `¿Está seguro que desea crear la categoría "${this.nombre.trim()}"?`,
             header: 'Confirmar Creación',
             icon: 'pi pi-exclamation-triangle',
@@ -108,7 +110,7 @@ export class CategoriaCreateModalComponent {
             accept: () => {
                 this.confirmedCreate();
             }
-        });
+        }, this.confirmationService);
     }
 
     private confirmedCreate() {

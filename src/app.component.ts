@@ -8,12 +8,16 @@ import { SwUpdate, VersionReadyEvent } from '@angular/service-worker';
 import { filter } from 'rxjs/operators';
 import { interval } from 'rxjs'; // Opcional: para buscar actualizaciones periódicamente
 import { CookieConsentBannerComponent } from './app/shared/components/cookie-consent-banner.component';
+import { SnackbarComponent } from './app/shared/components/avisos/snackbar.component';
+import { HojaAccionesComponent } from './app/shared/components/avisos/hoja-acciones.component';
+import { SinConexionComponent } from './app/shared/components/avisos/sin-conexion.component';
 
 @Component({
     selector: 'app-root',
     standalone: true,
-    imports: [RouterModule, CookieConsentBannerComponent],
-    template: `<router-outlet></router-outlet><app-cookie-consent-banner />`
+    imports: [RouterModule, CookieConsentBannerComponent, SnackbarComponent, HojaAccionesComponent, SinConexionComponent],
+    // Avisos con aspecto nativo en móvil: aquí y no en el layout para que también lleguen a las pantallas de acceso.
+    template: `<router-outlet></router-outlet><app-cookie-consent-banner /><app-sin-conexion /><app-snackbar /><app-hoja-acciones />`
 })
 export class AppComponent implements OnInit {
     // Inyectamos la clase PrimeNG (Tu código original)

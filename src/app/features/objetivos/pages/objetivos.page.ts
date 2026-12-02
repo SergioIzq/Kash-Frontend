@@ -12,11 +12,12 @@ import { ProgressBarModule } from 'primeng/progressbar';
 import { TooltipModule } from 'primeng/tooltip';
 import { SelectModule } from 'primeng/select';
 import { CuentaService } from '@/core/services/api/cuenta.service';
-import { ConfirmationService, MessageService } from 'primeng/api';
+import { MessageService } from 'primeng/api';
 import { BasePageTemplateComponent } from '@sergioizq/ngx-crud-ui';
 import { ObjetivoAhorro, ObjetivoService } from '@/core/services/api/objetivo.service';
 import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
 import { fechaIsoLocal } from '@/shared/utils/prevision.util';
+import { AvisoService } from '@/core/services/aviso.service';
 
 interface Formulario {
     id: string | null;
@@ -139,7 +140,7 @@ interface Formulario {
 export class ObjetivosPage {
     private readonly objetivoService = inject(ObjetivoService);
     private readonly messageService = inject(MessageService);
-    private readonly confirmationService = inject(ConfirmationService);
+    private readonly avisos = inject(AvisoService);
     private readonly cuentaService = inject(CuentaService);
 
     cuentas = signal<{ id: string; nombre: string }[]>([]);
@@ -245,7 +246,7 @@ export class ObjetivosPage {
     }
 
     eliminar(o: ObjetivoAhorro): void {
-        this.confirmationService.confirm({
+        this.avisos.confirmar({
             message: `¿Eliminar el objetivo «${o.nombre}»?`,
             header: 'Confirmar eliminación',
             icon: 'pi pi-exclamation-triangle',

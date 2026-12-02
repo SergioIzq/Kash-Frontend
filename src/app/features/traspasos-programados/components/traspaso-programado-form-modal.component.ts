@@ -22,6 +22,7 @@ import { CuentaCreateModalComponent, MoneyInputComponent } from '@/shared/compon
 
 // Stores
 import { CuentaStore } from '@/features/cuentas/store/cuenta.store';
+import { AvisoService } from '@/core/services/aviso.service';
 
 interface TraspasoProgramadoFormData extends Omit<Partial<TraspasoProgramado>, 'fechaEjecucion'> {
     fechaEjecucion?: Date | null;
@@ -220,6 +221,7 @@ interface TraspasoProgramadoFormData extends Omit<Partial<TraspasoProgramado>, '
 })
 export class TraspasoProgramadoFormModalComponent {
     private messageService = inject(MessageService);
+    private readonly avisos = inject(AvisoService);
     private cuentaStore = inject(CuentaStore);
     /** Hay peticiones HTTP en curso: deshabilita Guardar y evita envíos dobles. */
     protected readonly guardandoPeticion = inject(LoadingService).loading;
@@ -371,11 +373,7 @@ export class TraspasoProgramadoFormModalComponent {
         this.submitted.set(true);
 
         if (!this.validateForm()) {
-            this.messageService.add({
-                severity: 'warn',
-                summary: 'Validación',
-                detail: 'Por favor, completa todos los campos requeridos'
-            });
+            this.avisos.invalido('Por favor, completa todos los campos requeridos');
             return;
         }
 

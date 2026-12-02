@@ -27,6 +27,7 @@ import { CuentaStore } from '@/features/cuentas/store/cuenta.store';
 import { ConceptoStore } from '@/features/conceptos/store/concepto.store';
 import { CategoriaStore } from '@/features/categorias/store/categoria.store';
 import { PersonaStore } from '@/features/personas/store/persona.store';
+import { AvisoService } from '@/core/services/aviso.service';
 
 interface CatalogItem {
     id: string;
@@ -351,6 +352,7 @@ export class IngresoProgramadoFormModalComponent {
     protected readonly guardandoPeticion = inject(LoadingService).loading;
 
     private messageService = inject(MessageService);
+    private readonly avisos = inject(AvisoService);
     private conceptoStore = inject(ConceptoStore);
     private categoriaStore = inject(CategoriaStore);
     private clienteStore = inject(ClienteStore);
@@ -555,7 +557,7 @@ export class IngresoProgramadoFormModalComponent {
             this.formData.categoriaId = cat.id;
             this.formData.categoriaNombre = cat.nombre;
             this.newCategoriaMessage.set('');
-            this.messageService.add({ severity: 'info', summary: 'Info', detail: `Categoría ${value.categoriaNombre} asignada` });
+            this.avisos.info('Categoría asignada', `Categoría ${value.categoriaNombre} asignada`, { soloEscritorio: true });
         }
     }
 
@@ -706,7 +708,7 @@ export class IngresoProgramadoFormModalComponent {
         const importeOk = this.remunerada ? this.interesValido() : !!this.formData.importe;
         if (!this.selectedConcepto || !importeOk || !this.formData.frecuencia ||
             !this.selectedCuenta || !this.selectedFormaPago || !this.formData.fechaEjecucion) {
-            this.messageService.add({ severity: 'warn', summary: 'Incompleto', detail: 'Revise los campos requeridos (*)' });
+            this.avisos.invalido('Revise los campos requeridos (*)');
             return;
         }
 

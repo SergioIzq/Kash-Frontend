@@ -242,52 +242,14 @@ export class PlanificacionService {
             this.bandeja.cargar().catch(() => undefined)
         ]);
 
-        const porCategoria = new Map<string, { nombre: string; gastado: number }>();
+        const gastado = new Map<string, GastadoCategoria>();
         for (const g of gastos) {
             if (!g.categoriaId) continue;
-            const actual = porCategoria.get(g.categoriaId) ?? { nombre: g.categoriaNombre, gastado: 0 };
+            const actual = gastado.get(g.categoriaId) ?? { categoriaId: g.categoriaId, categoriaNombre: g.categoriaNombre, gastado: 0 };
             actual.gastado += g.importe;
-            porCategoria.set(g.categoriaId, actual);
+            gastado.set(g.categoriaId, actual);
         }
-
-        // Lo que está en la bandeja del banco cuenta ya, con la categoría que propone Kash.
-        // ponytail: se cruza por nombre; una categoría propuesta que aún no existe no suma en ningún presupuesto.
-        const idPorNombre = new Map<string, string>();
-        for (const p of presupuestos) idPorNombre.set(p.categoriaNombre.toLowerCase(), p.categoriaId);
-        for (const [id, c] of porCategoria) idPorNombre.set(c.nombre.toLowerCase(), id);
-        const provisionalPorId = new Map<string, number>();
-        for (const [nombre, importe] of this.bandeja.totales(inicioDeMes(ahora), finDeMes(ahora)).gastosPorCategoria) {
-            const id = idPorNombre.get(nombre);
-            if (!id) continue;
-            provisionalPorId.set(id, (provisionalPorId.get(id) ?? 0) + importe);
-            const actual = porCategoria.get(id) ?? { nombre: presupuestos.find((p) => p.categoriaId === id)?.categoriaNombre ?? nombre, gastado: 0 };
-            actual.gastado += importe;
-            porCategoria.set(id, actual);
-        }
-
-        const estados: EstadoPresupuesto[] = presupuestos.map((p: PresupuestoCategoria) => {
-            const gastado = porCategoria.get(p.categoriaId)?.gastado ?? 0;
-            porCategoria.delete(p.categoriaId);
-            const porcentaje = gastado / p.importeMensual;
-            return {
-                categoriaId: p.categoriaId,
-                categoriaNombre: p.categoriaNombre,
-                presupuestoId: p.id,
-                limite: p.importeMensual,
-                gastado,
-                provisional: provisionalPorId.get(p.categoriaId) ?? 0,
-                porcentaje,
-                nivel: porcentaje >= 1 ? 'superado' : porcentaje >= UMBRAL_AVISO ? 'aviso' : 'ok'
-            };
-        });
-
-        // Categorías con gasto este mes pero sin límite: se listan para poder ponérselo.
-        for (const [categoriaId, { nombre, gastado }] of porCategoria) {
-            estados.push({ categoriaId, categoriaNombre: nombre, presupuestoId: null, limite: null, gastado, provisional: provisionalPorId.get(categoriaId) ?? 0, porcentaje: null, nivel: 'sin-limite' });
-        }
-
-        const orden: Record<NivelPresupuesto, number> = { superado: 0, aviso: 1, ok: 2, 'sin-limite': 3 };
-        return estados.sort((a, b) => orden[a.nivel] - orden[b.nivel] || (b.porcentaje ?? 0) - (a.porcentaje ?? 0) || b.gastado - a.gastado);
+        return estadosPresupuesto(presupuestos, [...gastado.values()], this.bandeja.totales(inicioDeMes(ahora), finDeMes(ahora)).gastosPorCategoria);
     }
 
     // ── Datos de la API, compartidos ──────────────────────────────────────────
@@ -331,6 +293,61 @@ export class PlanificacionService {
         });
         return entrada.datos;
     }
+}
+
+export interface GastadoCategoria {
+    categoriaId: string;
+    categoriaNombre: string;
+    gastado: number;
+}
+
+/**
+ * Estado de cada presupuesto del mes (y de las categorías con gasto sin límite), sumando a lo gastado
+ * lo que hay en la bandeja del banco por revisar (`provisionalPorNombre`, nombre de categoría en minúsculas).
+ * Lo usan la página de presupuestos, las notificaciones y el dashboard (con los datos de /dashboard/completo).
+ */
+export function estadosPresupuesto(presupuestos: PresupuestoCategoria[], gastados: GastadoCategoria[], provisionalPorNombre: Map<string, number>): EstadoPresupuesto[] {
+    const porCategoria = new Map<string, { nombre: string; gastado: number }>();
+    for (const g of gastados) porCategoria.set(g.categoriaId, { nombre: g.categoriaNombre, gastado: g.gastado });
+
+    // Lo que está en la bandeja del banco cuenta ya, con la categoría que propone Kash.
+    // ponytail: se cruza por nombre; una categoría propuesta que aún no existe no suma en ningún presupuesto.
+    const idPorNombre = new Map<string, string>();
+    for (const p of presupuestos) idPorNombre.set(p.categoriaNombre.toLowerCase(), p.categoriaId);
+    for (const [id, c] of porCategoria) idPorNombre.set(c.nombre.toLowerCase(), id);
+    const provisionalPorId = new Map<string, number>();
+    for (const [nombre, importe] of provisionalPorNombre) {
+        const id = idPorNombre.get(nombre);
+        if (!id) continue;
+        provisionalPorId.set(id, (provisionalPorId.get(id) ?? 0) + importe);
+        const actual = porCategoria.get(id) ?? { nombre: presupuestos.find((p) => p.categoriaId === id)?.categoriaNombre ?? nombre, gastado: 0 };
+        actual.gastado += importe;
+        porCategoria.set(id, actual);
+    }
+
+    const estados: EstadoPresupuesto[] = presupuestos.map((p) => {
+        const gastado = porCategoria.get(p.categoriaId)?.gastado ?? 0;
+        porCategoria.delete(p.categoriaId);
+        const porcentaje = gastado / p.importeMensual;
+        return {
+            categoriaId: p.categoriaId,
+            categoriaNombre: p.categoriaNombre,
+            presupuestoId: p.id,
+            limite: p.importeMensual,
+            gastado,
+            provisional: provisionalPorId.get(p.categoriaId) ?? 0,
+            porcentaje,
+            nivel: porcentaje >= 1 ? 'superado' : porcentaje >= UMBRAL_AVISO ? 'aviso' : 'ok'
+        };
+    });
+
+    // Categorías con gasto este mes pero sin límite: se listan para poder ponérselo.
+    for (const [categoriaId, { nombre, gastado }] of porCategoria) {
+        estados.push({ categoriaId, categoriaNombre: nombre, presupuestoId: null, limite: null, gastado, provisional: provisionalPorId.get(categoriaId) ?? 0, porcentaje: null, nivel: 'sin-limite' });
+    }
+
+    const orden: Record<NivelPresupuesto, number> = { superado: 0, aviso: 1, ok: 2, 'sin-limite': 3 };
+    return estados.sort((a, b) => orden[a.nivel] - orden[b.nivel] || (b.porcentaje ?? 0) - (a.porcentaje ?? 0) || b.gastado - a.gastado);
 }
 
 /** Desde el día 1 del mes más antiguo que usa algún cálculo hasta fin del mes actual. */

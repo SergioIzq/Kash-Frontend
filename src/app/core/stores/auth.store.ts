@@ -7,6 +7,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 // Asegúrate de que las rutas a tus modelos/servicios sean correctas
 import { AuthService } from '@/core/services/api/auth.service';
 import { limpiarCacheDatos } from '@/shared/utils/limpiar-cache-datos';
+import { PushNotificacionesService } from '@/core/services/push-notificaciones.service';
 import { LoginCredentials, Usuario } from '../models';
 import { ErrorResponse } from '../models/error-response.model';
 
@@ -55,7 +56,7 @@ export const AuthStore = signalStore(
         })
     })),
 
-    withMethods((store, authService = inject(AuthService), router = inject(Router)) => ({
+    withMethods((store, authService = inject(AuthService), router = inject(Router), push = inject(PushNotificacionesService)) => ({
         
         // --- Helpers Internos ---
         
@@ -174,7 +175,10 @@ export const AuthStore = signalStore(
             patchState(store, { loading: true, isLoggingOut: true });
             
             this._stopSessionCheck();
-            
+
+            // Con la sesión aún válida: este dispositivo deja de recibir los avisos de esta cuenta.
+            await push.darDeBaja();
+
             try {
                 await firstValueFrom(authService.logout());
             } catch (err) {
