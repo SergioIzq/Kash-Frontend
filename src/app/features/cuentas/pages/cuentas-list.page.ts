@@ -65,7 +65,7 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
                         </ng-template>
                     </p-toolbar>
 
-                    <app-bancos-conectados #bancos (conciliar)="conciliarDesdeBanco($event)" />
+                    <app-bancos-conectados #bancos (conciliar)="conciliarDesdeBanco($event)" (saldoAjustado)="reloadCuentas()" />
 
                     <app-prevision-saldo [refresco]="refrescoPrevision()" />
 
@@ -208,7 +208,7 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
                     </p-dataView>
                     }
 
-                    <app-conciliar-cuenta [visible]="conciliacionVisible()" (visibleChange)="conciliacionVisible.set($event)" [cuenta]="cuentaAConciliar()" [saldoBancoInicial]="saldoBancoConciliar()" (ajustada)="reloadCuentas(); bancos.cargar()" />
+                    <app-conciliar-cuenta [visible]="conciliacionVisible()" (visibleChange)="conciliacionVisible.set($event)" [cuenta]="cuentaAConciliar()" [saldoBancoInicial]="saldoBancoConciliar()" [cuentaBancoId]="cuentaBancoConciliar()" (ajustada)="reloadCuentas(); bancos.cargar()" />
 
                     <app-cuenta-form-modal [visible]="cuentaDialog" [cuenta]="currentCuenta" (visibleChange)="cuentaDialog = $event" (save)="onSaveCuenta($event)" (cancel)="hideDialog()" />
                 </div>
@@ -363,17 +363,19 @@ export class CuentasListPage extends BasePageComponent {
     }
 
     saldoBancoConciliar = signal<number | null>(null);
+    cuentaBancoConciliar = signal<string | null>(null);
 
-    abrirConciliacion(cuenta: Cuenta, saldoBanco: number | null = null) {
+    abrirConciliacion(cuenta: Cuenta, saldoBanco: number | null = null, cuentaBancoId: string | null = null) {
         this.saldoBancoConciliar.set(saldoBanco);
+        this.cuentaBancoConciliar.set(cuentaBancoId);
         this.cuentaAConciliar.set(cuenta);
         this.conciliacionVisible.set(true);
     }
 
     /** Desde "Bancos conectados": abre la conciliación con el saldo real del banco ya puesto. */
-    conciliarDesdeBanco(e: { cuentaKashId: string; saldoBanco: number }) {
+    conciliarDesdeBanco(e: { cuentaKashId: string; saldoBanco: number; cuentaBancoId: string }) {
         const cuenta = this.cuentaStore.cuentas().find((c) => c.id === e.cuentaKashId);
-        if (cuenta) this.abrirConciliacion(cuenta, e.saldoBanco);
+        if (cuenta) this.abrirConciliacion(cuenta, e.saldoBanco, e.cuentaBancoId);
     }
 
     editCuenta(cuenta: Cuenta) {

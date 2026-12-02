@@ -73,9 +73,10 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                                     {{ e.gastado | hideAmount:'currency' }} de {{ e.limite | hideAmount:'currency' }} · {{ (e.porcentaje ?? 0) * 100 | number:'1.0-0' }} %
                                     @if (e.nivel === 'superado') { · te has pasado {{ e.gastado - e.limite | hideAmount:'currency' }} }
                                     @else { · quedan {{ e.limite - e.gastado | hideAmount:'currency' }} }
+                                    @if (e.provisional) { <span class="text-500" pTooltip="Movimientos del banco que aún no has revisado, con la categoría que propone Kash"> · incluye {{ e.provisional | hideAmount:'currency' }} por revisar</span> }
                                 </div>
                             } @else {
-                                <div class="text-sm text-500">Sin límite · este mes llevas {{ e.gastado | hideAmount:'currency' }}</div>
+                                <div class="text-sm text-500">Sin límite · este mes llevas {{ e.gastado | hideAmount:'currency' }}@if (e.provisional) { (incluye {{ e.provisional | hideAmount:'currency' }} por revisar) }</div>
                             }
                         </div>
                         <div class="flex gap-2 align-items-center">

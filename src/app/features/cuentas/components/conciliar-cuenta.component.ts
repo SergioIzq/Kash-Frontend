@@ -9,6 +9,7 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { Cuenta } from '@/core/models/cuenta.model';
 import { GastoService } from '@/core/services/api/gasto.service';
 import { IngresoService } from '@/core/services/api/ingreso.service';
+import { BancaService } from '@/core/services/api/banca.service';
 import { fechaIsoLocal } from '@/shared/utils/prevision.util';
 
 interface MovimientoCuenta {
@@ -59,7 +60,12 @@ const TOLERANCIA = 0.005;
                             <div class="text-sm text-600 mb-2">
                                 Probablemente falta registrar {{ diferencia() > 0 ? 'un ingreso' : 'un gasto' }}. Revisa los últimos movimientos o crea un ajuste para dejarlo cuadrado.
                             </div>
-                            <p-button [label]="'Crear ajuste de ' + (diferenciaAbs() | currency: 'EUR' : 'symbol' : '1.2-2' : 'es-ES')" icon="pi pi-sliders-h" size="small" [outlined]="true" [loading]="ajustando()" (onClick)="crearAjuste()" />
+                            @if (ajusteDesdeBanco()) {
+                                <div class="text-xs text-500 mb-2">Se fija el saldo de Kash en el del banco, sin crear ningún movimiento. Los movimientos pendientes del banco hasta hoy ya se darán por incluidos.</div>
+                                <p-button label="Ajustar al saldo del banco" icon="pi pi-sliders-h" size="small" [outlined]="true" [loading]="ajustando()" (onClick)="crearAjuste()" />
+                            } @else {
+                                <p-button [label]="'Crear ajuste de ' + (diferenciaAbs() | currency: 'EUR' : 'symbol' : '1.2-2' : 'es-ES')" icon="pi pi-sliders-h" size="small" [outlined]="true" [loading]="ajustando()" (onClick)="crearAjuste()" />
+                            }
                         </div>
                     }
                 }
@@ -86,11 +92,14 @@ const TOLERANCIA = 0.005;
 export class ConciliarCuentaComponent {
     private readonly gastoService = inject(GastoService);
     private readonly ingresoService = inject(IngresoService);
+    private readonly banca = inject(BancaService);
 
     readonly visible = model(false);
     readonly cuenta = input<Cuenta | null>(null);
     /** Saldo real del banco si llega por la conexión bancaria; si no, el usuario lo escribe. */
     readonly saldoBancoInicial = input<number | null>(null);
+    /** Cuenta del banco vinculada: si llega y el saldo no se ha tocado, el ajuste lo hace el backend con el saldo real. */
+    readonly cuentaBancoId = input<string | null>(null);
     /** Se emite tras crear un ajuste, para que la página recargue los saldos. */
     readonly ajustada = output<void>();
 
@@ -103,6 +112,7 @@ export class ConciliarCuentaComponent {
     diferencia = computed(() => (this.saldoBanco() ?? 0) - (this.cuenta()?.saldo ?? 0));
     diferenciaAbs = computed(() => Math.abs(this.diferencia()));
     cuadra = computed(() => this.diferenciaAbs() < TOLERANCIA);
+    ajusteDesdeBanco = computed(() => !!this.cuentaBancoId() && this.saldoBanco() === this.saldoBancoInicial());
 
     constructor() {
         effect(() => {
@@ -132,7 +142,9 @@ export class ConciliarCuentaComponent {
         };
         this.ajustando.set(true);
         try {
-            if (this.diferencia() > 0) {
+            if (this.ajusteDesdeBanco()) {
+                await this.banca.ajustarSaldo(this.cuentaBancoId()!);
+            } else if (this.diferencia() > 0) {
                 await firstValueFrom(this.ingresoService.create({ ...comun, clienteId: null, personaId: null }));
             } else {
                 await firstValueFrom(this.gastoService.create({ ...comun, proveedorId: null, personaId: null }));

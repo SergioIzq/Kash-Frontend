@@ -1,4 +1,5 @@
 import { Component, inject, ChangeDetectionStrategy, signal, computed, effect, ViewChild, OnDestroy, HostListener } from '@angular/core';
+import { BandejaBancoService } from '@/core/services/bandeja-banco.service';
 import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -347,6 +348,7 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
                             <div class="flex flex-col gap-1 min-w-0">
                                 <div class="flex flex-wrap items-center gap-2">
                                     <span class="font-semibold text-900">{{ gasto.conceptoNombre }}</span>
+                                    @if (bandeja.confirmados().has(gasto.id)) { <i class="pi pi-verified text-green-600 text-sm" pTooltip="Confirmado por el banco" aria-label="Confirmado por el banco"></i> }
                                     <ng-container *ngTemplateOutlet="extrasGasto; context: { $implicit: gasto }" />
                                 </div>
                                 @if (gasto.proveedorNombre || gasto.descripcion) {
@@ -390,7 +392,7 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
                         <div class="kash-list-item" role="button" tabindex="0" (click)="editGasto(gasto)" (keydown.enter)="editGasto(gasto)">
                             <div class="kash-list-icon kash-list-icon-gasto"><i class="pi pi-arrow-up-right"></i></div>
                             <div class="flex-1 min-w-0">
-                                <div class="font-semibold text-900 truncate">{{ gasto.conceptoNombre }}</div>
+                                <div class="font-semibold text-900 truncate">{{ gasto.conceptoNombre }} @if (bandeja.confirmados().has(gasto.id)) { <i class="pi pi-verified text-green-600 text-sm" pTooltip="Confirmado por el banco" aria-label="Confirmado por el banco"></i> }</div>
                                 <div class="text-xs text-500 truncate">{{ gasto.fecha | date: 'd MMM yyyy' }}@if (gasto.proveedorNombre) { · {{ gasto.proveedorNombre }} }@if (gasto.cuentaNombre) { · {{ gasto.cuentaNombre }} }</div>
                                 @if (extras().get(gasto.id)) {
                                     <div class="flex flex-wrap items-center gap-1 mt-1">
@@ -433,6 +435,8 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
 })
 export class GastosListPage extends BasePageComponent implements OnDestroy {
     gastosStore = inject(GastosStore);
+    readonly bandeja = inject(BandejaBancoService);
+    private readonly cargaBandeja = this.bandeja.cargar();
     protected readonly layout = inject(LayoutService);
     private readonly deshacer = inject(DeshacerService);
     private readonly gastoService = inject(GastoService);

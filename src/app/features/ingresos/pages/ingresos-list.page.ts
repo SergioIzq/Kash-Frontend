@@ -1,4 +1,5 @@
 import { Component, inject, ChangeDetectionStrategy, signal, computed, effect, ViewChild, OnDestroy, HostListener } from '@angular/core';
+import { BandejaBancoService } from '@/core/services/bandeja-banco.service';
 import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -344,6 +345,7 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
                             <div class="flex flex-col gap-1 min-w-0">
                                 <div class="flex flex-wrap items-center gap-2">
                                     <span class="font-semibold text-900">{{ ingreso.conceptoNombre }}</span>
+                                    @if (bandeja.confirmados().has(ingreso.id)) { <i class="pi pi-verified text-green-600 text-sm" pTooltip="Confirmado por el banco" aria-label="Confirmado por el banco"></i> }
                                     @if (adjuntos().get(ingreso.id); as url) {
                                         <a [href]="url" target="_blank" rel="noopener" class="text-primary" title="Ver factura" aria-label="Ver factura" (click)="$event.stopPropagation()"><i class="pi pi-paperclip text-xs"></i></a>
                                     }
@@ -378,7 +380,7 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
                         <div class="kash-list-item" role="button" tabindex="0" (click)="editIngreso(ingreso)" (keydown.enter)="editIngreso(ingreso)">
                             <div class="kash-list-icon kash-list-icon-ingreso"><i class="pi pi-arrow-down-left"></i></div>
                             <div class="flex-1 min-w-0">
-                                <div class="font-semibold text-900 truncate">{{ ingreso.conceptoNombre }}@if (adjuntos().has(ingreso.id)) { <i class="pi pi-paperclip text-xs text-primary ml-1" aria-label="Con factura adjunta"></i> }</div>
+                                <div class="font-semibold text-900 truncate">{{ ingreso.conceptoNombre }} @if (bandeja.confirmados().has(ingreso.id)) { <i class="pi pi-verified text-green-600 text-sm" pTooltip="Confirmado por el banco" aria-label="Confirmado por el banco"></i> }@if (adjuntos().has(ingreso.id)) { <i class="pi pi-paperclip text-xs text-primary ml-1" aria-label="Con factura adjunta"></i> }</div>
                                 <div class="text-xs text-500 truncate">{{ ingreso.fecha | date: 'd MMM yyyy' }}@if (ingreso.clienteNombre) { · {{ ingreso.clienteNombre }} }@if (ingreso.cuentaNombre) { · {{ ingreso.cuentaNombre }} }</div>
                             </div>
                             <div class="flex items-center gap-1">
@@ -414,6 +416,8 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
 })
 export class IngresosListPage extends BasePageComponent implements OnDestroy {
     ingresosStore = inject(IngresosStore);
+    readonly bandeja = inject(BandejaBancoService);
+    private readonly cargaBandeja = this.bandeja.cargar();
     protected readonly layout = inject(LayoutService);
     private readonly deshacer = inject(DeshacerService);
     private readonly ingresoService = inject(IngresoService);

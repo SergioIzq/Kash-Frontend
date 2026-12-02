@@ -1,4 +1,5 @@
-import { Component, inject, ChangeDetectionStrategy, computed, effect, signal, untracked } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy, computed, effect, signal, untracked } from '@angular/core';
+import { BandejaBancoService, haceCuanto } from '@/core/services/bandeja-banco.service';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
@@ -49,6 +50,19 @@ const MAX_FILAS = 5;
                     <div>
                         <h1 class="text-900 font-bold text-2xl m-0">Resumen</h1>
                         <span class="text-500 text-sm">{{ hoy | date: "EEEE d 'de' MMMM" | titlecase }} · quedan {{ r.diasRestantesMes }} días de mes</span>
+                        @if (bandeja.conectado()) {
+                            <span class="text-500 text-xs block mt-1">
+                                <i class="pi pi-building-columns"></i> Banco leído {{ haceCuanto(bandeja.ultimaLectura()) }}
+                                @if (bandeja.porRevisar()) {
+                                    · <a routerLink="/movimientos/banco" class="text-primary">{{ bandeja.porRevisar() }} por revisar</a> (ya cuentan en los números)
+                                } @else {
+                                    · todo revisado
+                                }
+                                @if (bandeja.sinConfirmar().length) {
+                                    · <a routerLink="/movimientos/banco" class="text-orange-500">{{ bandeja.sinConfirmar().length }} sin confirmar por el banco</a>
+                                }
+                            </span>
+                        }
                     </div>
                     <div class="flex items-center gap-1">
                         <p-button icon="pi pi-sliders-h" severity="secondary" [text]="true" [rounded]="true" ariaLabel="Personalizar el dashboard" pTooltip="Personalizar" (onClick)="personalizando.set(true)" />
@@ -74,6 +88,9 @@ const MAX_FILAS = 5;
                                                 } @else {
                                                     Último día del mes
                                                 }
+                                                @if (provMes().n) {
+                                                    <span class="block mt-1">Incluye {{ provMes().n }} del banco por revisar</span>
+                                                }
                                             </span>
                                         } @else {
                                             <p-skeleton width="7rem" height="1.6rem" />
@@ -84,7 +101,10 @@ const MAX_FILAS = 5;
                                 @case ('ritmo') {
                                     <div class="kash-dash-kpi">
                                         <span class="kash-dash-kpi-label" pTooltip="Gastado este mes frente a la media de los mismos días de los 3 meses anteriores" tooltipPosition="top">Ritmo de gasto <i class="pi pi-info-circle"></i></span>
-                                        <span class="kash-dash-kpi-value">{{ r.gastosMesActual | hideAmount: 'currency':undefined:'1.0-0' }}</span>
+                                        <span class="kash-dash-kpi-value">{{ r.gastosMesActual + provMes().gastos | hideAmount: 'currency':undefined:'1.0-0' }}</span>
+                                        @if (provMes().gastos) {
+                                            <span class="kash-dash-kpi-foot">Incluye {{ provMes().gastos | hideAmount: 'currency':undefined:'1.0-0' }} del banco por revisar</span>
+                                        }
                                         <span class="kash-dash-kpi-foot">
                                             @if (ritmo(); as rm) {
                                                 @if (rm.variacion != null) {
@@ -232,7 +252,7 @@ const MAX_FILAS = 5;
                                                     <span class="text-600">{{ progresoObjetivo(o) }} %</span>
                                                 </div>
                                                 <div class="kash-bar"><div [style.width.%]="progresoObjetivo(o)" data-nivel="ok"></div></div>
-                                                <span class="text-xs text-500">{{ o.importeAhorrado | hideAmount: 'currency':undefined:'1.0-0' }} de {{ o.importeObjetivo | hideAmount: 'currency':undefined:'1.0-0' }}</span>
+                                                <span class="text-xs text-500">{{ o.importeAhorrado | hideAmount: 'currency':undefined:'1.0-0' }} de {{ o.importeObjetivo | hideAmount: 'currency':undefined:'1.0-0' }}@if (o.cuentaNombre) { · saldo de {{ o.cuentaNombre }} }</span>
                                             </div>
                                         } @empty {
                                             <app-empty-state [compacto]="true" icon="pi pi-flag" titulo="Sin objetivos en marcha" descripcion="Un viaje, un coche, un colchón para imprevistos…">
@@ -276,7 +296,7 @@ const MAX_FILAS = 5;
                                         @for (c of porCategoria(); track c.nombre) {
                                             <div class="mb-3">
                                                 <div class="flex justify-between text-sm mb-1">
-                                                    <span class="font-medium truncate">{{ c.nombre }} <span class="text-500 text-xs">· {{ c.n }} mov.</span></span>
+                                                    <span class="font-medium truncate">{{ c.nombre }} <span class="text-500 text-xs">· {{ c.n }} mov.@if (c.provisional) { · {{ c.provisional | hideAmount: 'currency' }} por revisar }</span></span>
                                                     <span class="font-semibold whitespace-nowrap">{{ c.total | hideAmount: 'currency' }}</span>
                                                 </div>
                                                 <div class="kash-bar"><div [style.width.%]="(c.total / porCategoria()[0].total) * 100" data-nivel="ok"></div></div>
@@ -331,6 +351,15 @@ export class DashboardPage extends BasePageComponent {
     private readonly layout = inject(LayoutService);
     private readonly gastoService = inject(GastoService);
     private readonly extraService = inject(MovimientoExtraService);
+    readonly bandeja = inject(BandejaBancoService);
+    readonly haceCuanto = haceCuanto;
+    private readonly cargaBandeja = this.bandeja.cargar();
+
+    /** Lo del banco aún por revisar en lo que va de mes: ya cuenta en margen, ritmo y tasa de ahorro. */
+    provMes = computed(() => {
+        const hoy = new Date();
+        return this.bandeja.totales(new Date(hoy.getFullYear(), hoy.getMonth(), 1), hoy);
+    });
 
     protected override loadingSignal = this.dashboardStore.loading;
     protected override skeletonType = 'card' as const;
@@ -387,7 +416,7 @@ export class DashboardPage extends BasePageComponent {
     porCategoria = computed(() => {
         const sel = this.etiquetasSel();
         const extras = this.extrasGasto();
-        const grupos = new Map<string, { nombre: string; total: number; n: number }>();
+        const grupos = new Map<string, { nombre: string; total: number; n: number; provisional: number }>();
         for (const g of this.gastosPeriodo() ?? []) {
             if (esCategoriaInversion(g.categoriaNombre)) continue;
             if (sel.length) {
@@ -395,10 +424,24 @@ export class DashboardPage extends BasePageComponent {
                 if (!sel.some((t) => tags.includes(t))) continue;
             }
             const nombre = g.categoriaNombre || 'Sin categoría';
-            const grupo = grupos.get(nombre) ?? { nombre, total: 0, n: 0 };
+            const grupo = grupos.get(nombre) ?? { nombre, total: 0, n: 0, provisional: 0 };
             grupo.total += g.importe;
             grupo.n++;
             grupos.set(nombre, grupo);
+        }
+        // Lo del banco por revisar (sin filtro de etiquetas: aún no tiene).
+        const f = this.fechas();
+        if (f && !sel.length) {
+            for (const p of this.bandeja.provisionales()) {
+                const dia = p.fecha.slice(0, 10);
+                if (p.tipo !== 'gasto' || dia < fechaIsoLocal(f[0]) || dia > fechaIsoLocal(f[1]) || esCategoriaInversion(p.categoriaNombre)) continue;
+                const nombre = p.categoriaNombre || 'Sin categoría';
+                const grupo = grupos.get(nombre) ?? { nombre, total: 0, n: 0, provisional: 0 };
+                grupo.total += p.importe;
+                grupo.provisional += p.importe;
+                grupo.n++;
+                grupos.set(nombre, grupo);
+            }
         }
         return [...grupos.values()].sort((a, b) => b.total - a.total);
     });
@@ -437,6 +480,7 @@ export class DashboardPage extends BasePageComponent {
 
     refrescar(): void {
         this.dashboardStore.refresh();
+        this.bandeja.cargar(true);
         this.planificacion.invalidar();
         this.cargarPlanificacion();
         const f = this.fechas();
@@ -468,7 +512,8 @@ export class DashboardPage extends BasePageComponent {
         const r = this.dashboardStore.resumen();
         const p = this.prevision();
         if (!r || !p) return null;
-        const total = r.ingresosMesActual + p.ingresosPrevistos - r.gastosMesActual - p.gastosPrevistos;
+        const prov = this.provMes();
+        const total = r.ingresosMesActual + prov.ingresos + p.ingresosPrevistos - r.gastosMesActual - prov.gastos - p.gastosPrevistos;
         const dias = r.diasRestantesMes;
         return { total, dias, porDia: dias > 0 ? total / dias : 0 };
     });
@@ -480,7 +525,9 @@ export class DashboardPage extends BasePageComponent {
         const ingresos6 = historico.reduce((t, h) => t + h.totalIngresos, 0);
         const balance6 = historico.reduce((t, h) => t + h.balance, 0);
         return {
-            mes: r && r.ingresosMesActual > 0 ? r.balanceMesActual / r.ingresosMesActual : null,
+            mes: r && r.ingresosMesActual + this.provMes().ingresos > 0
+                ? (r.balanceMesActual + this.provMes().ingresos - this.provMes().gastos) / (r.ingresosMesActual + this.provMes().ingresos)
+                : null,
             media: ingresos6 > 0 ? balance6 / ingresos6 : null
         };
     });
@@ -573,6 +620,6 @@ export class DashboardPage extends BasePageComponent {
     }
 
     progresoObjetivo(o: ObjetivoAhorro): number {
-        return Math.min(100, Math.round((o.importeAhorrado / o.importeObjetivo) * 100));
+        return Math.max(0, Math.min(100, Math.round((o.importeAhorrado / o.importeObjetivo) * 100)));
     }
 }
