@@ -12,7 +12,7 @@ import { BasePageComponent, BasePageTemplateComponent } from '@sergioizq/ngx-cru
 import { HideAmountPipe } from '../../../shared/pipes/hide-amount.pipe';
 import { EstadoPresupuesto, MovimientoPrevisto, PlanificacionService, estadosPresupuesto } from '@/core/services/planificacion.service';
 import { DashboardService } from '@/core/services/api/dashboard.service';
-import { GastoCategoriaEtiquetas } from '@/core/models/dashboard.model';
+import { GastoCategoriaEtiquetas, PrevisionCuenta } from '@/core/models/dashboard.model';
 import { InversionesStore } from '@/features/inversiones/stores/inversiones.store';
 import { MarketDataService } from '@/features/inversiones/services/market-data.service';
 import { LayoutService } from '@/layout/service/layout.service';
@@ -269,6 +269,38 @@ function leerPasosCerrados(): boolean {
                                     }
                                 </div>
                             }
+                            @case ('prevision') {
+                                <div class="card kash-dash-panel" [class]="claseAncho(id)">
+                                    <div class="kash-dash-panel-head">
+                                        <span><i class="pi pi-chart-scatter"></i> Saldo en 30 días</span>
+                                        <i class="pi pi-info-circle text-sm" pTooltip="Saldo de hoy más los programados en su fecha, menos tu gasto habitual no programado (media de los últimos meses). Los ingresos no programados no se cuentan." tooltipPosition="left"></i>
+                                    </div>
+                                    @if (previsionSaldo() === null) {
+                                        <app-panel-skeleton tipo="filas" [filas]="3" etiqueta="Calculando previsión" />
+                                    } @else {
+                                        @for (p of previsionSaldo()!.slice(0, maxFilas); track p.cuentaId) {
+                                            <div class="kash-dash-row" [pTooltip]="detallePrevision(p)" tooltipPosition="top">
+                                                <span class="flex-1 min-w-0">
+                                                    <span class="block truncate">{{ p.nombre }}</span>
+                                                    @if (p.fechaNegativo) {
+                                                        <span class="block text-xs text-red-500"><i class="pi pi-exclamation-triangle text-xs"></i> En negativo el {{ p.fechaNegativo | date: 'EEE d MMM' }}</span>
+                                                    } @else if (p.saldoMinimo < p.saldoActual && p.saldoMinimo < p.saldoPrevisto) {
+                                                        <span class="block text-xs text-500">Mínimo {{ p.saldoMinimo | hideAmount: 'currency':undefined:'1.0-0' }} el {{ p.fechaMinimo | date: 'd MMM' }}</span>
+                                                    }
+                                                </span>
+                                                <span class="whitespace-nowrap text-right">
+                                                    <span class="font-semibold" [class.text-red-500]="p.saldoPrevisto < 0">{{ p.saldoPrevisto | hideAmount: 'currency':undefined:'1.0-0' }}</span>
+                                                    <span class="block text-xs" [class.text-green-600]="p.saldoPrevisto > p.saldoActual" [class.text-red-500]="p.saldoPrevisto < p.saldoActual">
+                                                        {{ p.saldoPrevisto >= p.saldoActual ? '+' : '−' }} {{ abs(p.saldoPrevisto - p.saldoActual) | hideAmount: 'currency':undefined:'1.0-0' }}
+                                                    </span>
+                                                </span>
+                                            </div>
+                                        } @empty {
+                                            <div class="kash-dash-ok"><i class="pi pi-check-circle"></i> Sin movimientos previstos en tus cuentas</div>
+                                        }
+                                    }
+                                </div>
+                            }
                             @case ('objetivos') {
                                 <div class="card kash-dash-panel" [class]="claseAncho(id)">
                                     <div class="kash-dash-panel-head">
@@ -466,6 +498,23 @@ export class DashboardPage extends BasePageComponent {
     });
 
     objetivos = computed(() => this.completo()?.objetivos ?? null);
+
+    /** Cuentas con algo previsto: primero las que se quedan en negativo, luego de menor a mayor saldo previsto. */
+    previsionSaldo = computed<PrevisionCuenta[] | null>(() => {
+        const c = this.completo();
+        if (!c) return null;
+        return (c.prevision ?? [])
+            .filter((p) => p.entradas || p.salidas || p.gastoVariable)
+            .sort((a, b) => Number(!a.fechaNegativo) - Number(!b.fechaNegativo) || a.saldoPrevisto - b.saldoPrevisto);
+    });
+
+    readonly abs = Math.abs;
+
+    detallePrevision(p: PrevisionCuenta): string {
+        if (this.layout.isAmountsHidden()) return '';
+        const eur = (n: number) => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+        return `Hoy ${eur(p.saldoActual)} · programado +${eur(p.entradas)} / −${eur(p.salidas)} · gasto habitual −${eur(p.gastoVariable)}`;
+    }
     /** Tipos de cambio a EUR por moneda (USD → 0,92…) para sumar inversiones a las cuentas. */
     private cambios = signal<Record<string, number>>({ EUR: 1 });
 
@@ -629,9 +678,7 @@ export class DashboardPage extends BasePageComponent {
         const mesActual = this.hoy.getMonth() + 1;
         // Meses completos del histórico (el actual va a medias y bajaría la media).
         const completos = r.historicoUltimos6Meses.filter((h) => !(h.mes === mesActual && h.anio === this.hoy.getFullYear()) && h.totalGastos > 0);
-        const gastoMedio = completos.length
-            ? completos.reduce((t, h) => t + h.totalGastos, 0) / completos.length
-            : (r.presupuestoAnual[0]?.promedioMensualNecesario ?? 0);
+        const gastoMedio = completos.length ? completos.reduce((t, h) => t + h.totalGastos, 0) / completos.length : 0;
         if (gastoMedio <= 0) return null;
         return { meses: Math.max(0, r.balanceTotal) / gastoMedio, gastoMedio };
     });
