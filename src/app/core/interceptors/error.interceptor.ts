@@ -118,6 +118,7 @@ function extractErrorData(httpError: HttpErrorResponse): { title: string, messag
         case 403: return { title: 'Acceso Denegado', message: 'No tienes permisos para realizar esta acción.' };
         case 404: return { title: 'No Encontrado', message: 'El recurso solicitado no existe.' };
         case 409: return { title: 'Conflicto de recurso', message: 'El recurso que intentas crear ya existe.' };
+        case 429: return { title: 'Demasiados intentos', message: 'Espera unos minutos antes de volver a intentarlo.' };
         case 422: return { title: 'Error de Validación', message: 'No se pudo procesar la entidad enviada.' };
         case 500: return { title: 'Error del Servidor', message: 'Estamos teniendo problemas técnicos. Intenta más tarde.' };
         case 0:   return { title: 'Sin Conexión', message: 'Verifica tu conexión a internet.' };

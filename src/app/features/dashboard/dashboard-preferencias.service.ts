@@ -1,7 +1,7 @@
 import { Injectable, computed, signal } from '@angular/core';
 
 export type IdKpi = 'margen' | 'ritmo' | 'tasa' | 'colchon' | 'patrimonio';
-export type IdPanel = 'alertas' | 'presupuestos' | 'proximos' | 'objetivos' | 'tendencia' | 'categorias' | 'cuentas';
+export type IdPanel = 'alertas' | 'presupuestos' | 'proximos' | 'prevision' | 'objetivos' | 'tendencia' | 'categorias' | 'cuentas';
 
 export interface Widget<T extends string> {
     id: T;
@@ -37,6 +37,7 @@ export const PANELES: WidgetPanel[] = [
     { id: 'alertas', nombre: 'Alertas', descripcion: 'Avisos importantes del mes', icono: 'pi pi-exclamation-circle', ancho: 3 },
     { id: 'presupuestos', nombre: 'Presupuestos en riesgo', descripcion: 'Categorías cerca o por encima del límite', icono: 'pi pi-chart-bar', ancho: 1 },
     { id: 'proximos', nombre: 'Próximos 7 días', descripcion: 'Cargos e ingresos programados', icono: 'pi pi-calendar-clock', ancho: 1 },
+    { id: 'prevision', nombre: 'Saldo en 30 días', descripcion: 'Previsión de cada cuenta con lo programado y tu gasto habitual', icono: 'pi pi-chart-scatter', ancho: 1 },
     { id: 'objetivos', nombre: 'Objetivos de ahorro', descripcion: 'Progreso de tus metas', icono: 'pi pi-flag', ancho: 1 },
     { id: 'tendencia', nombre: 'Últimos 6 meses', descripcion: 'Ingresos, gastos y tasa de ahorro', icono: 'pi pi-chart-line', ancho: 3 },
     { id: 'categorias', nombre: 'Gasto por categoría', descripcion: 'Con filtro de periodo y etiquetas', icono: 'pi pi-th-large', ancho: 2 },

@@ -13,7 +13,6 @@ export interface DashboardResumen {
     diasTranscurridosMes: number;
     diasRestantesMes: number;
     historicoUltimos6Meses: HistoricoMensual[];
-    presupuestoAnual: PresupuestoAnual[];
     alertas: Alerta[];
 }
 
@@ -66,12 +65,6 @@ export interface Alerta {
     icono?: string;
 }
 
-export interface PresupuestoAnual {
-    anio: number;
-    gastoTotalAnual: number;
-    mesesRegistrados: number;
-    promedioMensualNecesario: number;
-}
 /** Respuesta de GET /dashboard/completo: todo el dashboard en una petición. */
 export interface DashboardCompleto {
     resumen: DashboardResumen;
@@ -85,6 +78,23 @@ export interface DashboardCompleto {
     objetivos: { id: string; nombre: string; importeObjetivo: number; importeAhorrado: number; cuentaNombre?: string | null }[];
     /** Gastos del mes hasta hoy agrupados por categoría y etiquetas. */
     gastosCategoria: GastoCategoriaEtiquetas[];
+    /** Saldo previsto de cada cuenta en los próximos 30 días. */
+    prevision: PrevisionCuenta[];
+}
+
+/** Programados en su fecha más el gasto habitual no programado repartido por día (ver PrevisionSaldo en el backend). */
+export interface PrevisionCuenta {
+    cuentaId: string;
+    nombre: string;
+    saldoActual: number;
+    saldoPrevisto: number;
+    saldoMinimo: number;
+    fechaMinimo: string;
+    /** Primer día en negativo; null si no llega a pasar. */
+    fechaNegativo: string | null;
+    entradas: number;
+    salidas: number;
+    gastoVariable: number;
 }
 
 export interface MovimientoProgramado {

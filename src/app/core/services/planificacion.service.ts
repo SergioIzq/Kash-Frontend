@@ -106,10 +106,9 @@ export class PlanificacionService {
         const h = fechaIsoLocal(hasta);
         const ventana = ventanaHistorial();
         if (d >= ventana.desde && h <= ventana.hasta) {
-            const historial = await this.historialGastos();
-            if (historial) return historial.filter((g) => enRango(g.fecha, d, h));
+            return (await this.historialGastos()).filter((g) => enRango(g.fecha, d, h));
         }
-        return this.memo(`gastos:${d}:${h}`, () => this.pedirGastos(d, h).then((r) => r.items));
+        return this.memo(`gastos:${d}:${h}`, () => this.pedirGastos(d, h));
     }
 
     async estadoCategoria(categoriaId: string): Promise<EstadoPresupuesto | null> {
@@ -270,16 +269,14 @@ export class PlanificacionService {
         return this.memo('traspasos-programados', () => firstValueFrom(this.traspasoProgramadoService.getTraspasosProgramados(1, LIMITE_FILAS)).then((p) => p.items ?? []));
     }
 
-    /** Gastos de toda la ventana de historial; null si no caben en una página (entonces cada rango se pide aparte). */
-    private historialGastos(): Promise<Gasto[] | null> {
+    /** Gastos de toda la ventana de historial (presupuestos, ritmo y subidas filtran de aquí). */
+    private historialGastos(): Promise<Gasto[]> {
         const { desde, hasta } = ventanaHistorial();
-        return this.memo(`historial:${desde}:${hasta}`, () => this.pedirGastos(desde, hasta).then((r) => (r.completa ? r.items : null)));
+        return this.memo(`historial:${desde}:${hasta}`, () => this.pedirGastos(desde, hasta));
     }
 
-    private async pedirGastos(desde: string, hasta: string): Promise<{ items: Gasto[]; completa: boolean }> {
-        const pagina = (await firstValueFrom(this.gastoService.getGastosPorPeriodo(desde, hasta))).pagina;
-        const items = pagina?.items ?? [];
-        return { items, completa: items.length >= (pagina?.totalCount ?? items.length) };
+    private async pedirGastos(desde: string, hasta: string): Promise<Gasto[]> {
+        return (await firstValueFrom(this.gastoService.getGastosPorPeriodo(desde, hasta))).pagina?.items ?? [];
     }
 
     /** Reutiliza la misma promesa (aunque siga en curso) durante VIGENCIA_CACHE_MS; si falla, se olvida. */

@@ -1,3 +1,4 @@
+import { Observable, forkJoin, map, of, switchMap } from 'rxjs';
 // Para el Dashboard
 export interface ResumenFinanciero {
     totalGastos: number;
@@ -26,6 +27,28 @@ export interface PaginatedList<T> {
     totalCount: number; // En C# suele ser TotalCount, si usas 'total' cámbialo aquí
     hasNextPage: boolean; // Opcional, si tu backend lo devuelve
     hasPreviousPage: boolean; // Opcional
+}
+
+/** Máximo de filas por página que acepta la API (PaginacionFilter en el backend). */
+export const MAX_PAGE_SIZE = 1000;
+
+/**
+ * Pide la página 1 y, si el total no cabe, el resto a la vez; devuelve una única respuesta con todos los items.
+ * Para listados "dame todo el rango" (periodo de gastos/ingresos), que antes se cortaban en silencio en 1000.
+ */
+export function todasLasPaginas<T, R extends { pagina: PaginatedList<T> }>(pedir: (page: number) => Observable<R>): Observable<R> {
+    return pedir(1).pipe(
+        switchMap((primera) => {
+            const paginas = Math.ceil((primera.pagina?.totalCount ?? 0) / MAX_PAGE_SIZE);
+            if (paginas <= 1) return of(primera);
+            return forkJoin(Array.from({ length: paginas - 1 }, (_, i) => pedir(i + 2))).pipe(
+                map((resto) => ({
+                    ...primera,
+                    pagina: { ...primera.pagina, items: [primera.pagina, ...resto.map((r) => r.pagina)].flatMap((p) => p?.items ?? []), pageSize: primera.pagina.totalCount, hasNextPage: false }
+                }))
+            );
+        })
+    );
 }
 
 // Define la estructura del error que viene en el JSON

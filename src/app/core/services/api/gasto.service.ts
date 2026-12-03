@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 import { shareReplay, map } from 'rxjs/operators';
 import { environment } from '../../../../environments/environment';
 import { Gasto, ResumenGastos, GastoCreate, GastoHabitual, GastosPeriodoResponse } from '../../models';
-import { PaginatedList, Result } from '@/core/models/common.model';
+import { MAX_PAGE_SIZE, PaginatedList, Result, todasLasPaginas } from '@/core/models/common.model';
 import { ExportarExcelFiltros } from '@/core/models/exportar-excel-filtros.model';
 
 @Injectable({
@@ -59,12 +59,11 @@ export class GastoService {
      * (no solo de la página solicitada).
      */
     getGastosPorPeriodo(fechaInicio: string, fechaFin: string): Observable<GastosPeriodoResponse> {
-        const params = new HttpParams().set('fechaInicio', fechaInicio).set('fechaFin', fechaFin).set('pageSize', '1000');
+        const params = new HttpParams().set('fechaInicio', fechaInicio).set('fechaFin', fechaFin).set('pageSize', MAX_PAGE_SIZE);
 
-        return this.http.get<Result<GastosPeriodoResponse>>(`${this.apiUrl}/periodo`, { params }).pipe(
-            map((response) => response.value),
-            shareReplay({ bufferSize: 1, refCount: true })
-        );
+        return todasLasPaginas((page: number) =>
+            this.http.get<Result<GastosPeriodoResponse>>(`${this.apiUrl}/periodo`, { params: params.set('page', page) }).pipe(map((response) => response.value))
+        ).pipe(shareReplay({ bufferSize: 1, refCount: true }));
     }
 
     /**
