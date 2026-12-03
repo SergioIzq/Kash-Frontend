@@ -60,6 +60,8 @@ import { haptic } from '@/shared/utils/haptic';
                 padding: 0 0.5rem calc(0.5rem + env(safe-area-inset-bottom));
                 outline: none;
                 animation: kash-hoja-subir 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
+                /* Vuelve a su sitio si se suelta sin llegar a cerrarla (arrastre en MobileUxService). */
+                transition: transform 0.2s ease-out;
             }
 
             .kash-hoja-grupo {
@@ -73,6 +75,7 @@ import { haptic } from '@/shared/utils/haptic';
             .kash-hoja-cabecera {
                 padding: 0.9rem 1rem;
                 text-align: center;
+                touch-action: none; /* el arrastre para cerrar no hace scroll en la página de debajo */
                 border-bottom: 1px solid var(--surface-border, rgba(0, 0, 0, 0.1));
             }
 
@@ -139,13 +142,14 @@ export class HojaAccionesComponent {
 
     constructor() {
         effect(() => {
-            const abierta = !!this.avisos.confirmacionMovil();
+            const confirmacion = this.avisos.confirmacionMovil();
             const hoja = this.hoja()?.nativeElement;
-            if (abierta && hoja) {
+            if (confirmacion && hoja) {
                 this.enfocadoAntes ??= this.document.activeElement as HTMLElement | null;
                 // Quita el teclado si estaba abierto y deja el foco en la hoja para los lectores de pantalla.
                 hoja.focus({ preventScroll: true });
-                haptic('aviso');
+                // Vibrar en cada confirmación cansa: solo avisa cuando se va a borrar o descartar algo.
+                if (confirmacion.destructivo) haptic('aviso');
             }
         });
     }

@@ -315,6 +315,12 @@ export class SnackbarComponent {
      * Se mide en lugar de usar una variable CSS: la altura real ya incluye el hueco del indicador de inicio de iOS.
      */
     private calcularInferior(): string | null {
+        // Con el teclado abierto, la ventana visible encoge pero `bottom: 0` sigue al borde de la pantalla, detrás del
+        // teclado (p. ej. "Formulario incompleto", que además enfoca un campo): la snackbar va justo encima.
+        const vv = window.visualViewport;
+        const teclado = vv ? window.innerHeight - vv.height - vv.offsetTop : 0;
+        if (teclado > 80) return `${Math.round(teclado + 12)}px`;
+
         const barra = this.document.querySelector<HTMLElement>('.kash-tabbar');
         if (!barra || getComputedStyle(barra).display === 'none') return null;
         const hojaAbierta = Array.from(this.document.querySelectorAll<HTMLElement>('.p-dialog-mask, .p-drawer-mask, .p-overlay-mask')).some((m) => m.getClientRects().length > 0);

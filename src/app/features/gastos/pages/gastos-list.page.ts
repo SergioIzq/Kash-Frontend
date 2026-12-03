@@ -1,11 +1,17 @@
+import { GastoProgramado } from '@/core/models/gasto-programado.model';
+import { DiaMovimientoPipe, claveDia, empiezaDia } from '@/shared/pipes/dia-movimiento.pipe';
+import { fechaIsoLocal } from '@/shared/utils/prevision.util';
 import { SwipeEliminarDirective } from '@/shared/directives/swipe-eliminar.directive';
+import { AvisoGastoService } from '@/core/services/aviso-gasto.service';
 import { alArrastrarParaRecargar } from '@/layout/service/pull-to-refresh.service';
+import { alPulsarNuevo } from '@/layout/service/accion-nuevo.service';
+import { FiltrosMovimientos, SIN_FILTROS_MOVIMIENTOS, leerFiltrosMovimientos } from '@/shared/utils/enlace-movimientos.util';
 import { Component, inject, ChangeDetectionStrategy, signal, computed, effect, ViewChild, OnDestroy, HostListener } from '@angular/core';
 import { ConvertirTraspasoComponent, MovimientoATraspaso } from '@/shared/components/convertir-traspaso.component';
 import { BandejaBancoService } from '@/core/services/bandeja-banco.service';
 import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Subject, firstValueFrom } from 'rxjs';
@@ -49,7 +55,7 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
 @Component({
     selector: 'app-gastos-list-page',
     standalone: true,
-    imports: [SwipeEliminarDirective, EmptyStateComponent, ConvertirTraspasoComponent,
+    imports: [DiaMovimientoPipe, RouterLink, SwipeEliminarDirective, EmptyStateComponent, ConvertirTraspasoComponent,
         CommonModule,
         FormsModule,
         ButtonModule,
@@ -160,6 +166,9 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
                             @if (filtroCategoria()) {
                                 <span class="kash-chip kash-chip-filter"><i class="pi pi-tag"></i>{{ filtroCategoria() }}<button type="button" aria-label="Quitar filtro de categoría" (click)="filtroCategoria.set(null)"><i class="pi pi-times"></i></button></span>
                             }
+                            @if (categoriaSinLimite(); as c) {
+                                <a class="kash-chip no-underline" [routerLink]="'/presupuestos'" [queryParams]="{ categoria: c }"><i class="pi pi-plus"></i>Ponerle un límite mensual</a>
+                            }
                             @if (filtroCuenta()) {
                                 <span class="kash-chip kash-chip-filter"><i class="pi pi-wallet"></i>{{ filtroCuenta() }}<button type="button" aria-label="Quitar filtro de cuenta" (click)="filtroCuenta.set(null)"><i class="pi pi-times"></i></button></span>
                             }
@@ -232,7 +241,10 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
                         <p-dataView styleClass="kash-mobile-dataview" [value]="movimientosFiltrados()" [rows]="10" [paginator]="true" [loading]="gastosStore.loadingMovimientosPeriodo()" [showCurrentPageReport]="true" currentPageReportTemplate="{first}-{last} de {totalRecords}">
                             <ng-template #list let-movimientos>
                                 <div class="kash-list">
-                                    @for (gasto of movimientos; track gasto.id) {
+                                    @for (gasto of movimientos; track gasto.id; let i = $index) {
+                                        @if (empiezaDia(movimientos, i)) {
+                                            <div class="kash-list-dia"><span>{{ gasto.fecha | diaMovimiento }}</span><span>{{ totalDia(gasto.fecha) | hideAmount:'currency' }}</span></div>
+                                        }
                                         <ng-container *ngTemplateOutlet="tarjetaGasto; context: { $implicit: gasto }" />
                                     }
                                 </div>
@@ -328,7 +340,10 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
                         </ng-template>
                         <ng-template #list let-gastos>
                             <div class="kash-list">
-                                @for (gasto of gastos; track gasto.id) {
+                                @for (gasto of gastos; track gasto.id; let i = $index) {
+                                    @if (sortColumn() === 'fecha' && empiezaDia(gastos, i)) {
+                                        <div class="kash-list-dia"><span>{{ gasto.fecha | diaMovimiento }}</span></div>
+                                    }
                                     <ng-container *ngTemplateOutlet="tarjetaGasto; context: { $implicit: gasto }" />
                                 }
                             </div>
@@ -374,6 +389,7 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
                             <div class="kash-row-actions">
                                 <p-button icon="pi pi-pencil" severity="secondary" [text]="true" [rounded]="true" ariaLabel="Editar" pTooltip="Editar" tooltipPosition="top" (click)="$event.stopPropagation(); editGasto(gasto)" />
                                 <p-button icon="pi pi-copy" severity="secondary" [text]="true" [rounded]="true" ariaLabel="Duplicar con fecha de hoy" pTooltip="Duplicar con fecha de hoy" tooltipPosition="top" (click)="$event.stopPropagation(); duplicarGasto(gasto)" />
+                                <p-button icon="pi pi-calendar-plus" severity="secondary" [text]="true" [rounded]="true" ariaLabel="Hacer recurrente" pTooltip="Hacer recurrente: programarlo cada mes" tooltipPosition="top" (click)="$event.stopPropagation(); hacerRecurrente(gasto)" />
                                 <p-button icon="pi pi-arrow-right-arrow-left" severity="secondary" [text]="true" [rounded]="true" ariaLabel="Es un traspaso" pTooltip="Es un traspaso entre tus cuentas (no cuenta como gasto)" tooltipPosition="top" (click)="$event.stopPropagation(); abrirTraspaso(gasto)" />
                                 <p-button icon="pi pi-trash" severity="danger" [text]="true" [rounded]="true" ariaLabel="Eliminar" pTooltip="Eliminar" tooltipPosition="top" (click)="$event.stopPropagation(); deleteGasto(gasto)" />
                             </div>
@@ -440,9 +456,11 @@ const CLAVE_PREFERENCIAS = 'kash_gastos_listado';
 })
 export class GastosListPage extends BasePageComponent implements OnDestroy {
     /** Móvil (app instalada): tirar hacia abajo desde arriba recarga la lista. */
-    private readonly recargaTactil = alArrastrarParaRecargar(() => this.refreshTable());
+    private readonly recargaTactil = alArrastrarParaRecargar(() => this.refreshTable(false));
+    private readonly nuevoTactil = alPulsarNuevo(() => this.openNew());
 
     gastosStore = inject(GastosStore);
+    private readonly avisoGasto = inject(AvisoGastoService);
     readonly bandeja = inject(BandejaBancoService);
     private readonly cargaBandeja = this.bandeja.cargar();
     protected readonly layout = inject(LayoutService);
@@ -537,6 +555,14 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
 
     categoriasPeriodo = computed(() => valoresUnicos(this.gastosStore.movimientosPeriodo().map((m) => m.categoriaNombre)));
     cuentasPeriodo = computed(() => valoresUnicos(this.gastosStore.movimientosPeriodo().map((m) => m.cuentaNombre)));
+    /** Categorías con límite mensual (null hasta saberlo): para ofrecer ponérselo a la filtrada si no tiene. */
+    private readonly categoriasConLimite = signal<Set<string> | null>(null);
+    categoriaSinLimite = computed(() => {
+        const categoria = this.filtroCategoria();
+        const conLimite = this.categoriasConLimite();
+        return categoria && conLimite && !conLimite.has(categoria) ? categoria : null;
+    });
+
     numFiltros = computed(() => [this.filtroCategoria(), this.filtroCuenta(), this.importeMin(), this.importeMax()].filter((v) => v != null && v !== '').length);
     hayFiltros = computed(() => !!this.filtroCategoria() || !!this.filtroCuenta() || this.importeMin() != null || this.importeMax() != null);
 
@@ -585,15 +611,67 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
     readonly accionesMenu: MenuItem[] = [
         { label: 'Editar', icon: 'pi pi-pencil', command: () => this.gastoMenu && this.editGasto(this.gastoMenu) },
         { label: 'Duplicar con fecha de hoy', icon: 'pi pi-copy', command: () => this.gastoMenu && this.duplicarGasto(this.gastoMenu) },
+        { label: 'Hacer recurrente', icon: 'pi pi-calendar-plus', command: () => this.gastoMenu && this.hacerRecurrente(this.gastoMenu) },
         { label: 'Es un traspaso', icon: 'pi pi-arrow-right-arrow-left', command: () => this.gastoMenu && this.abrirTraspaso(this.gastoMenu) },
         { separator: true },
         { label: 'Eliminar', icon: 'pi pi-trash', styleClass: 'kash-menu-danger', command: () => this.gastoMenu && this.deleteGasto(this.gastoMenu) }
     ];
 
+    /** Lleva a Gastos programados con el alta ya rellena con este gasto, cada mes desde su próxima fecha. */
+    hacerRecurrente(g: Gasto) {
+        const proxima = new Date(g.fecha);
+        const hoy = new Date();
+        while (proxima <= hoy) proxima.setMonth(proxima.getMonth() + 1);
+        const programar: Partial<GastoProgramado> = {
+            conceptoId: g.conceptoId,
+            conceptoNombre: g.conceptoNombre,
+            categoriaId: g.categoriaId,
+            categoriaNombre: g.categoriaNombre,
+            cuentaId: g.cuentaId,
+            cuentaNombre: g.cuentaNombre,
+            formaPagoId: g.formaPagoId,
+            formaPagoNombre: g.formaPagoNombre,
+            proveedorId: g.proveedorId ?? undefined,
+            proveedorNombre: g.proveedorNombre ?? undefined,
+            personaId: g.personaId ?? undefined,
+            personaNombre: g.personaNombre ?? undefined,
+            descripcion: g.descripcion,
+            importe: g.importe,
+            frecuencia: 'MENSUAL',
+            // Hora local explícita: una fecha sola se interpretaría en UTC y podría cambiar de día.
+            fechaEjecucion: `${fechaIsoLocal(proxima)}T09:00:00`
+        };
+        this.router.navigate(['/gastos-programados'], { state: { programar } });
+    }
+
     abrirAcciones(event: Event, gasto: Gasto) {
         event.stopPropagation();
         this.gastoMenu = gasto;
         this.menuAcciones?.toggle(event);
+    }
+
+    /** Abre la tabla de Movimientos con los filtros de un enlace; quedan como chips y salen de la URL. */
+    private aplicarFiltrosEnlace(f: FiltrosMovimientos) {
+        this.vista.set('periodo');
+        this.limpiarFiltros();
+        this.filtroCategoria.set(f.categoria ?? null);
+        this.filtroCuenta.set(f.cuenta ?? null);
+        if (f.desde && f.hasta) {
+            this.rangoPersonalizado.set([f.desde, f.hasta]);
+            this.filtroPeriodoActivo.set('rango');
+        } else {
+            this.filtroPeriodoActivo.set('mes');
+        }
+        this.cargarMovimientosPeriodo();
+        this.router.navigate([], { queryParams: SIN_FILTROS_MOVIMIENTOS, queryParamsHandling: 'merge', replaceUrl: true });
+    }
+
+    readonly empiezaDia = empiezaDia;
+
+    /** Total de un día dentro del periodo filtrado (para la cabecera del día en la lista móvil). */
+    totalDia(fecha: string): number {
+        const dia = claveDia(fecha);
+        return this.movimientosFiltrados().reduce((t, m) => (claveDia(m.fecha) === dia ? t + m.importe : t), 0);
     }
 
     limpiarFiltros() {
@@ -642,6 +720,9 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
         this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
             const id = params.get('editar');
             if (id) this.abrirParaEditar(id);
+            // Enlace con contexto (?categoria, ?cuenta, ?desde/?hasta) desde presupuestos, análisis, cuentas…
+            const filtros = leerFiltrosMovimientos(params);
+            if (filtros) this.aplicarFiltrosEnlace(filtros);
             // ?nuevo=1 (atajo N desde otra pantalla): abre el alta y limpia el parámetro.
             if (params.get('nuevo')) {
                 this.openNew();
@@ -650,6 +731,11 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
         });
 
         this.cargarExtras();
+
+        this.planificacion
+            .resumenPresupuestos()
+            .then((estados) => this.categoriasConLimite.set(new Set(estados.filter((e) => e.limite != null).map((e) => e.categoriaNombre))))
+            .catch(() => undefined); // sin presupuestos, simplemente no se ofrece
 
         // Cargar el último periodo usado (o "Hoy") de la tabla de movimientos
         this.cargarMovimientosPeriodo();
@@ -676,13 +762,14 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
      * Refrescar la tabla manualmente
      */
     // Recarga lo que se está viendo: el historial completo solo se pide si está abierto.
-    refreshTable() {
+    /** @param avisar false al arrastrar para recargar: ese gesto ya tiene su propio indicador. */
+    refreshTable(avisar = true) {
         if (this.vista() === 'periodo') {
             this.cargarMovimientosPeriodo();
         } else {
             this.reloadGastos();
         }
-        this.showInfo('Datos actualizados', 'Actualización');
+        if (avisar) this.showInfo('Datos actualizados', 'Actualización');
     }
 
     /** Selecciona uno de los filtros rápidos ("Hoy" / "Esta semana" / "Este mes") de la tabla de Movimientos. */
@@ -810,12 +897,10 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
             if (gasto.id) {
                 await this.gastosStore.updateGasto({ id: gasto.id, gasto });
                 await this.guardarExtras(gasto.id, extras, habiaExtras);
-                this.showSuccess('Gasto actualizado correctamente');
                 this.hideDialog();
             } else {
                 const nuevoId = await this.crearGasto(gasto);
                 await this.guardarExtras(nuevoId, extras, false);
-                this.showSuccess('Gasto creado correctamente');
                 this.habitualesRefresco.update((v) => v + 1);
                 if (yNuevo) {
                     // Formulario listo para el siguiente, conservando lo que suele repetirse.
@@ -833,6 +918,8 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
             // Si cambió la fecha, el gasto puede entrar o salir del periodo filtrado: solo el servidor lo sabe.
             this.cargarMovimientosPeriodo();
             this.planificacion.invalidar();
+            // Confirmación + cómo queda el presupuesto de su categoría.
+            void this.avisoGasto.gastoGuardado(gasto.id ? 'Gasto actualizado' : 'Gasto creado', gasto.categoriaId);
         } catch {
             // El interceptor HTTP ya muestra el error; el panel sigue abierto para reintentar.
         } finally {

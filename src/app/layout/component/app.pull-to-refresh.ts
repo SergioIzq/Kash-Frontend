@@ -1,4 +1,4 @@
-import { Component, DestroyRef, NgZone, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { PullToRefreshService } from '../service/pull-to-refresh.service';
 import { haptic } from '@/shared/utils/haptic';
 
@@ -37,7 +37,6 @@ export class AppPullToRefresh {
     readonly arrastrando = signal(false);
 
     constructor() {
-        const zone = inject(NgZone);
         const destroyRef = inject(DestroyRef);
         if (typeof window === 'undefined') return;
         const instalada = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
@@ -66,7 +65,7 @@ export class AppPullToRefresh {
             if (inicioY === null) return;
             const dy = e.touches[0].clientY - inicioY;
             if (dy <= 0 || window.scrollY > 0) {
-                if (this.distancia()) zone.run(() => this.distancia.set(0));
+                if (this.distancia()) this.distancia.set(0);
                 return;
             }
             // Resistencia progresiva, como en iOS/Android.
@@ -77,30 +76,24 @@ export class AppPullToRefresh {
             } else if (d < UMBRAL) {
                 avisado = false;
             }
-            zone.run(() => {
-                this.arrastrando.set(true);
-                this.distancia.set(d);
-            });
+            this.arrastrando.set(true);
+            this.distancia.set(d);
         };
 
         const fin = () => {
             if (inicioY === null) return;
             inicioY = null;
             const recargar = this.distancia() >= UMBRAL;
-            zone.run(() => {
-                this.arrastrando.set(false);
-                this.distancia.set(0);
-                if (recargar) this.ejecutar();
-            });
+            this.arrastrando.set(false);
+            this.distancia.set(0);
+            if (recargar) this.ejecutar();
         };
 
-        zone.runOutsideAngular(() => {
-            const o: AddEventListenerOptions = { passive: true };
-            document.addEventListener('touchstart', inicio, o);
-            document.addEventListener('touchmove', mover, o);
-            document.addEventListener('touchend', fin, o);
-            document.addEventListener('touchcancel', fin, o);
-        });
+        const o: AddEventListenerOptions = { passive: true };
+        document.addEventListener('touchstart', inicio, o);
+        document.addEventListener('touchmove', mover, o);
+        document.addEventListener('touchend', fin, o);
+        document.addEventListener('touchcancel', fin, o);
         destroyRef.onDestroy(() => {
             document.removeEventListener('touchstart', inicio);
             document.removeEventListener('touchmove', mover);

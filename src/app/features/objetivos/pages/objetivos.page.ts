@@ -12,7 +12,6 @@ import { ProgressBarModule } from 'primeng/progressbar';
 import { TooltipModule } from 'primeng/tooltip';
 import { SelectModule } from 'primeng/select';
 import { CuentaService } from '@/core/services/api/cuenta.service';
-import { MessageService } from 'primeng/api';
 import { BasePageTemplateComponent } from '@sergioizq/ngx-crud-ui';
 import { ObjetivoAhorro, ObjetivoService } from '@/core/services/api/objetivo.service';
 import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
@@ -139,7 +138,6 @@ interface Formulario {
 })
 export class ObjetivosPage {
     private readonly objetivoService = inject(ObjetivoService);
-    private readonly messageService = inject(MessageService);
     private readonly avisos = inject(AvisoService);
     private readonly cuentaService = inject(CuentaService);
 
@@ -221,7 +219,7 @@ export class ObjetivosPage {
                 await firstValueFrom(this.objetivoService.create(datos));
             }
             this.dialogo = false;
-            this.messageService.add({ severity: 'success', summary: 'Objetivos', detail: 'Objetivo guardado', life: 2500 });
+            this.avisos.exito('Objetivos', 'Objetivo guardado', { vida: 2500, soloEscritorio: true });
             await this.cargar();
         } catch {
             // El interceptor HTTP ya muestra el error; el diálogo sigue abierto.

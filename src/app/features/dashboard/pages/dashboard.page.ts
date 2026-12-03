@@ -1,6 +1,7 @@
 import { Component, inject, ChangeDetectionStrategy, computed, effect, signal, untracked } from '@angular/core';
 import { BandejaBancoService, haceCuanto } from '@/core/services/bandeja-banco.service';
 import { CommonModule } from '@angular/common';
+import { paramsMovimientos } from '@/shared/utils/enlace-movimientos.util';
 import { RouterModule } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { TooltipModule } from 'primeng/tooltip';
@@ -32,6 +33,16 @@ const MAX_FILAS = 5;
 const DIAS_PROXIMOS = 7;
 /** Al volver al dashboard se recarga solo si los datos tienen más de esto. */
 const VIGENCIA_MS = 60_000;
+
+/** El usuario cerró la tarjeta "Primeros pasos": no se vuelve a mostrar en este navegador. */
+const CLAVE_PASOS_CERRADOS = 'kash-primeros-pasos-cerrado';
+function leerPasosCerrados(): boolean {
+    try {
+        return localStorage.getItem(CLAVE_PASOS_CERRADOS) === '1';
+    } catch {
+        return false;
+    }
+}
 
 /**
  * Dashboard orientado al día a día: pocos KPIs accionables arriba (margen del mes, ritmo de gasto,
@@ -70,6 +81,27 @@ const VIGENCIA_MS = 60_000;
                         <p-button icon="pi pi-refresh" severity="secondary" [text]="true" [rounded]="true" ariaLabel="Actualizar" pTooltip="Actualizar" [loading]="dashboardStore.loading()" (onClick)="refrescar()" />
                     </div>
                 </div>
+
+                <!-- ── Primeros pasos (se marcan solos; desaparece al completarlos o cerrarla) ── -->
+                @if (mostrarPasos()) {
+                    <div class="card kash-dash-panel mb-4">
+                        <div class="kash-dash-panel-head">
+                            <span><i class="pi pi-compass"></i> Primeros pasos · {{ pasosHechos() }} de {{ pasos()!.length }}</span>
+                            <p-button icon="pi pi-times" severity="secondary" [text]="true" [rounded]="true" size="small" ariaLabel="Ocultar primeros pasos" pTooltip="Ocultar" (onClick)="cerrarPasos()" />
+                        </div>
+                        <div class="kash-bar mb-3"><div [style.width.%]="(pasosHechos() / pasos()!.length) * 100" data-nivel="ok"></div></div>
+                        @for (p of pasos(); track p.titulo) {
+                            <a class="kash-dash-row text-color no-underline" [routerLink]="p.ruta" [class.opacity-60]="p.hecho">
+                                <i [class]="p.hecho ? 'pi pi-check-circle text-green-500' : 'pi pi-circle text-500'" [attr.aria-label]="p.hecho ? 'Hecho' : 'Pendiente'"></i>
+                                <span class="flex-1 min-w-0">
+                                    <span class="block font-medium" [class.line-through]="p.hecho">{{ p.titulo }}</span>
+                                    @if (!p.hecho) { <span class="block text-xs text-500">{{ p.detalle }}</span> }
+                                </span>
+                                @if (!p.hecho) { <i class="pi pi-angle-right text-500"></i> }
+                            </a>
+                        }
+                    </div>
+                }
 
                 <!-- ── KPIs (orden y visibilidad según las preferencias) ── -->
                 @if (prefs.kpisVisibles().length) {
@@ -197,13 +229,13 @@ const VIGENCIA_MS = 60_000;
                                         <app-panel-skeleton tipo="barras" [filas]="3" etiqueta="Cargando presupuestos" />
                                     } @else if (enRiesgo().length) {
                                         @for (e of enRiesgo(); track e.categoriaId) {
-                                            <div class="mb-3">
+                                            <a class="block mb-3 text-color no-underline" [routerLink]="'/gastos'" [queryParams]="{ categoria: e.categoriaNombre }" pTooltip="Ver los gastos de este mes">
                                                 <div class="flex justify-between text-sm mb-1">
                                                     <span class="font-medium">{{ e.categoriaNombre }}</span>
                                                     <span [class.text-red-500]="e.nivel === 'superado'" [class.text-orange-500]="e.nivel === 'aviso'">{{ e.gastado | hideAmount: 'currency':undefined:'1.0-0' }} / {{ e.limite | hideAmount: 'currency':undefined:'1.0-0' }}</span>
                                                 </div>
                                                 <div class="kash-bar"><div [style.width.%]="barra(e)" [attr.data-nivel]="e.nivel"></div></div>
-                                            </div>
+                                            </a>
                                         }
                                     } @else if (conLimite() > 0) {
                                         <div class="kash-dash-ok"><i class="pi pi-check-circle"></i> Los {{ conLimite() }} presupuestos van dentro del límite</div>
@@ -295,13 +327,13 @@ const VIGENCIA_MS = 60_000;
                                         <app-panel-skeleton tipo="barras" [filas]="4" etiqueta="Cargando gasto por categoría" />
                                     } @else {
                                         @for (c of porCategoria(); track c.nombre) {
-                                            <div class="mb-3">
+                                            <a class="block mb-3 text-color no-underline" [routerLink]="'/gastos'" [queryParams]="verCategoria(c.nombre)">
                                                 <div class="flex justify-between text-sm mb-1">
                                                     <span class="font-medium truncate">{{ c.nombre }} <span class="text-500 text-xs">· {{ c.n }} mov.@if (c.provisional) { · {{ c.provisional | hideAmount: 'currency' }} por revisar }</span></span>
                                                     <span class="font-semibold whitespace-nowrap">{{ c.total | hideAmount: 'currency' }}</span>
                                                 </div>
                                                 <div class="kash-bar"><div [style.width.%]="(c.total / porCategoria()[0].total) * 100" data-nivel="ok"></div></div>
-                                            </div>
+                                            </a>
                                         } @empty {
                                             <app-empty-state [compacto]="true" icon="pi pi-receipt" titulo="Sin gastos en este periodo" descripcion="Prueba con otro periodo o quita el filtro de etiquetas." />
                                         }
@@ -315,10 +347,10 @@ const VIGENCIA_MS = 60_000;
                                         <a routerLink="/cuentas" class="text-primary text-sm">Gestionar</a>
                                     </div>
                                     @for (c of r.cuentas; track c.id) {
-                                        <div class="kash-dash-row">
+                                        <a class="kash-dash-row text-color no-underline" [routerLink]="'/gastos'" [queryParams]="{ cuenta: c.nombre }" pTooltip="Ver los gastos de este mes con esta cuenta">
                                             <span class="flex-1 truncate">{{ c.nombre }}</span>
                                             <span class="font-semibold whitespace-nowrap" [class.text-red-500]="c.saldo < 0">{{ c.saldo | hideAmount: 'currency' }}</span>
-                                        </div>
+                                        </a>
                                     } @empty {
                                         <app-empty-state [compacto]="true" icon="pi pi-credit-card" titulo="Sin cuentas" descripcion="Crea una cuenta para empezar a registrar movimientos.">
                                             <p-button label="Nueva cuenta" icon="pi pi-plus" size="small" [outlined]="true" routerLink="/cuentas" />
@@ -353,6 +385,35 @@ export class DashboardPage extends BasePageComponent {
     readonly bandeja = inject(BandejaBancoService);
     readonly haceCuanto = haceCuanto;
     private readonly cargaBandeja = this.bandeja.cargar();
+
+    // ── Primeros pasos ──
+    /** Hasta saber si hay banco conectado no se pintan (evita que la tarjeta aparezca y desaparezca). */
+    private readonly bancoSabido = signal(false);
+    readonly pasosCerrados = signal(leerPasosCerrados());
+    private readonly bancoLeido = this.cargaBandeja.finally(() => this.bancoSabido.set(true));
+
+    pasos = computed(() => {
+        const r = this.dashboardStore.resumen();
+        const c = this.completo();
+        if (!r || !c || !this.bancoSabido()) return null;
+        return [
+            { titulo: 'Crea tu primera cuenta', detalle: 'Banco, efectivo o tarjeta: donde está tu dinero.', hecho: r.totalCuentas > 0, ruta: '/cuentas' },
+            { titulo: 'Registra un movimiento', detalle: 'Con la alta rápida, en unos segundos.', hecho: r.ultimosMovimientos.length > 0, ruta: '/alta-rapida' },
+            { titulo: 'Ponle un límite a una categoría', detalle: 'Te avisaremos al acercarte y al pasarte.', hecho: c.presupuestos.length > 0, ruta: '/presupuestos' },
+            { titulo: 'Conecta tu banco', detalle: 'Tus movimientos llegarán solos para revisarlos.', hecho: this.bandeja.conectado(), ruta: '/cuentas' }
+        ];
+    });
+    pasosHechos = computed(() => this.pasos()?.filter((p) => p.hecho).length ?? 0);
+    mostrarPasos = computed(() => !this.pasosCerrados() && !!this.pasos() && this.pasosHechos() < this.pasos()!.length);
+
+    cerrarPasos(): void {
+        this.pasosCerrados.set(true);
+        try {
+            localStorage.setItem(CLAVE_PASOS_CERRADOS, '1');
+        } catch {
+            // Sin almacenamiento: se oculta solo durante esta visita.
+        }
+    }
 
     /** Lo del banco aún por revisar en lo que va de mes: ya cuenta en margen, ritmo y tasa de ahorro. */
     provMes = computed(() => {
@@ -440,6 +501,12 @@ export class DashboardPage extends BasePageComponent {
             }
         }
     });
+
+    /** Enlace a los gastos de esa categoría en el periodo elegido. */
+    verCategoria(categoria: string) {
+        const f = this.fechas();
+        return paramsMovimientos({ categoria, desde: f?.[0], hasta: f?.[1] });
+    }
 
     etiquetasDisponibles = computed(() => [...new Set((this.filasCategoria() ?? []).flatMap((f) => f.etiquetas.split(',').filter(Boolean)))].sort());
 

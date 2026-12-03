@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { paramsMovimientos, rangoMes } from '@/shared/utils/enlace-movimientos.util';
 import { RouterModule } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
@@ -11,6 +12,10 @@ import { GastoService } from '@/core/services/api/gasto.service';
 import { IngresoService } from '@/core/services/api/ingreso.service';
 import { PresupuestoCategoria, PresupuestoService } from '@/core/services/api/presupuesto.service';
 import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
+import { AvisoService } from '@/core/services/aviso.service';
+import { LayoutService } from '@/layout/service/layout.service';
+
+const euros = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 import { fechaIsoLocal } from '@/shared/utils/prevision.util';
 import { MovimientoAnalisis, SIN_CATEGORIA, claveMes, porCategoria, sinInversiones, sumar, variacion } from '@/features/analisis/analisis.util';
 
@@ -81,7 +86,10 @@ interface FilaPresupuesto {
                     <h1 class="text-900 font-bold text-2xl m-0">{{ nombreMes() | titlecase }} {{ mes().getFullYear() }}</h1>
                     <p-button icon="pi pi-chevron-right" [text]="true" [rounded]="true" severity="secondary" ariaLabel="Mes siguiente" class="kash-rm-no-print" [disabled]="esMesActual()" (onClick)="mover(1)" />
                 </div>
-                <p-button label="Imprimir o guardar PDF" icon="pi pi-print" severity="secondary" [outlined]="true" size="small" class="kash-rm-no-print" (onClick)="imprimir()" />
+                <div class="flex gap-2 kash-rm-no-print">
+                    <p-button label="Compartir" icon="pi pi-share-alt" severity="secondary" [outlined]="true" size="small" [disabled]="!datos()" (onClick)="compartir()" />
+                    <p-button label="Imprimir o guardar PDF" icon="pi pi-print" severity="secondary" [outlined]="true" size="small" (onClick)="imprimir()" />
+                </div>
             </div>
 
             @if (esMesActual()) {
@@ -139,7 +147,7 @@ interface FilaPresupuesto {
                                 <span class="text-sm text-500">vs tu media de {{ mesesMedia }} meses</span>
                             </div>
                             @for (c of topCategorias(); track c.nombre) {
-                                <div class="kash-rm-fila">
+                                <a class="kash-rm-fila text-color no-underline" [routerLink]="'/gastos'" [queryParams]="verCategoria(c.nombre)">
                                     <span class="truncate">{{ c.nombre }}</span>
                                     <span class="flex items-center gap-3 whitespace-nowrap">
                                         @if (variacionCategoria(c); as v) {
@@ -149,7 +157,7 @@ interface FilaPresupuesto {
                                         }
                                         <span class="font-semibold">{{ c.total | hideAmount: 'currency' }}</span>
                                     </span>
-                                </div>
+                                </a>
                             } @empty {
                                 <span class="text-500 text-sm">Sin gastos este mes.</span>
                             }
@@ -183,7 +191,7 @@ interface FilaPresupuesto {
                             }
                         </div>
                         @for (p of presupuestos(); track p.categoria) {
-                            <div class="kash-rm-fila">
+                            <a class="kash-rm-fila text-color no-underline" [routerLink]="'/gastos'" [queryParams]="verCategoria(p.categoria)">
                                 <span class="flex items-center gap-2 min-w-0">
                                     @if (p.cumplido) {
                                         <i class="pi pi-check-circle text-green-500" aria-label="Cumplido"></i>
@@ -196,7 +204,7 @@ interface FilaPresupuesto {
                                     <span class="font-semibold" [class.text-red-500]="!p.cumplido">{{ p.gastado | hideAmount: 'currency':undefined:'1.0-0' }}</span>
                                     <span class="text-500"> de {{ p.limite | hideAmount: 'currency':undefined:'1.0-0' }}</span>
                                 </span>
-                            </div>
+                            </a>
                         } @empty {
                             <div class="text-500 text-sm flex flex-col gap-2 items-start">
                                 No tienes presupuestos por categoría.
@@ -221,12 +229,20 @@ export class ResumenMensualPage {
     private readonly gastoService = inject(GastoService);
     private readonly ingresoService = inject(IngresoService);
     private readonly presupuestoService = inject(PresupuestoService);
+    private readonly avisos = inject(AvisoService);
+    private readonly layout = inject(LayoutService);
 
     readonly mesesMedia = MESES_MEDIA;
     readonly sinCategoria = SIN_CATEGORIA;
 
     /** Por defecto el último mes cerrado: es el que tiene sentido "resumir". */
     readonly mes = signal(primerDiaMes(new Date(), -1));
+
+    /** Enlace a los gastos de esa categoría en el mes que se está viendo. */
+    verCategoria(categoria: string) {
+        const m = this.mes();
+        return paramsMovimientos({ categoria, ...rangoMes(m.getFullYear(), m.getMonth() + 1) });
+    }
     readonly datos = signal<Datos | null>(null);
     readonly error = signal(false);
 
@@ -252,6 +268,33 @@ export class ResumenMensualPage {
         const siguiente = primerDiaMes(this.mes(), delta);
         if (siguiente > new Date()) return;
         this.mes.set(siguiente);
+    }
+
+    /**
+     * Resumen del mes en texto por el menú nativo de compartir (WhatsApp, correo…); donde no existe, al portapapeles.
+     * Con los importes ocultos solo van porcentajes.
+     */
+    async compartir(): Promise<void> {
+        const c = this.cifras();
+        const ocultos = this.layout.isAmountsHidden();
+        const eur = (n: number) => euros.format(n);
+        const titulo = `Kash · ${this.nombreMes().charAt(0).toUpperCase() + this.nombreMes().slice(1)} ${this.mes().getFullYear()}`;
+        const tasa = c.tasa !== null ? ` (${Math.round(c.tasa * 100)} % de lo ingresado)` : '';
+        const lineas = ocultos
+            ? [titulo, c.tasa !== null ? `Tasa de ahorro: ${Math.round(c.tasa * 100)} %` : '', `Donde más gasté: ${this.topCategorias().map((t) => t.nombre).join(', ')}`]
+            : [titulo, `Ingresos: ${eur(c.ingresos)}`, `Gastos: ${eur(c.gastos)}`, `${c.ahorro >= 0 ? 'Ahorro' : 'Déficit'}: ${eur(Math.abs(c.ahorro))}${tasa}`, `Donde más gasté: ${this.topCategorias().map((t) => `${t.nombre} ${eur(t.total)}`).join(', ')}`];
+        const texto = lineas.filter(Boolean).join('\n');
+        try {
+            if (navigator.share) {
+                await navigator.share({ title: titulo, text: texto });
+            } else {
+                await navigator.clipboard.writeText(texto);
+                this.avisos.exito('Resumen copiado', 'Pégalo donde quieras compartirlo.');
+            }
+        } catch (e) {
+            // Cerrar el menú de compartir no es un error.
+            if ((e as DOMException)?.name !== 'AbortError') this.avisos.error('No se pudo compartir', 'Inténtalo de nuevo.');
+        }
     }
 
     imprimir(): void {

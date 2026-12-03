@@ -12,6 +12,7 @@ import { MessageService } from 'primeng/api';
 import { MoneyInputComponent, TransaccionesHabitualesChipsComponent, TransaccionHabitualSeleccionada, CerrarTecladoBotonComponent } from '@/shared/components';
 
 import { GastoService } from '@/core/services/api/gasto.service';
+import { AvisoGastoService } from '@/core/services/aviso-gasto.service';
 import { PlanificacionService } from '@/core/services/planificacion.service';
 import { IngresoService } from '@/core/services/api/ingreso.service';
 import { ConceptoService } from '@/core/services/api/concepto.service';
@@ -346,6 +347,7 @@ export class AltaRapidaPage {
     private readonly gastoService = inject(GastoService);
     private readonly ingresoService = inject(IngresoService);
     private readonly planificacion = inject(PlanificacionService);
+    private readonly avisoGasto = inject(AvisoGastoService);
     private readonly gastosStore = inject(GastosStore);
     private readonly ingresosStore = inject(IngresosStore);
     private readonly conceptoStore = inject(ConceptoStore);
@@ -852,9 +854,14 @@ export class AltaRapidaPage {
                 await this.ingresosStore.createIngreso(ingreso);
             }
 
-            this.messageService.add({ severity: 'success', summary: 'Guardado', detail: this.tipo() === 'gasto' ? 'Gasto registrado correctamente.' : 'Ingreso registrado correctamente.' });
-            this.habitualesRefresco.update((v) => v + 1);
             this.planificacion.invalidar();
+            if (this.tipo() === 'gasto') {
+                // Confirmación + cómo queda el presupuesto de su categoría (antes de que resetFormulario la borre).
+                void this.avisoGasto.gastoGuardado('Gasto registrado', this.selectedCategoria?.id);
+            } else {
+                this.messageService.add({ severity: 'success', summary: 'Guardado', detail: 'Ingreso registrado correctamente.' });
+            }
+            this.habitualesRefresco.update((v) => v + 1);
             this.resetFormulario();
             setTimeout(() => this.importeInput()?.focus());
         } catch {

@@ -1,5 +1,6 @@
 import { SwipeEliminarDirective } from '@/shared/directives/swipe-eliminar.directive';
 import { alArrastrarParaRecargar } from '@/layout/service/pull-to-refresh.service';
+import { alPulsarNuevo } from '@/layout/service/accion-nuevo.service';
 import { ChangeDetectorRef, Component, inject, ChangeDetectionStrategy, ViewChild, signal } from '@angular/core';
 import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { CommonModule } from '@angular/common';
@@ -25,6 +26,7 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
 import { SugerenciasRecurrentesComponent } from '../components/sugerencias-recurrentes.component';
 import { GastoProgramadoService } from '@/core/services/api/gasto-programado.service';
 import { firstValueFrom } from 'rxjs';
+import { Router } from '@angular/router';
 
 @Component({
     selector: 'app-gastos-programados-list-page',
@@ -214,7 +216,8 @@ import { firstValueFrom } from 'rxjs';
 })
 export class GastosProgramadosListPage extends BasePageComponent {
     /** Móvil (app instalada): tirar hacia abajo desde arriba recarga la lista. */
-    private readonly recargaTactil = alArrastrarParaRecargar(() => this.refreshTable());
+    private readonly recargaTactil = alArrastrarParaRecargar(() => this.refreshTable(false));
+    private readonly nuevoTactil = alPulsarNuevo(() => this.openNew());
 
     gastosStore = inject(GastosProgramadosStore);
     protected readonly layout = inject(LayoutService);
@@ -267,6 +270,10 @@ export class GastosProgramadosListPage extends BasePageComponent {
 
     constructor() {
         super();
+        // "Hacer recurrente" desde un gasto: llega con el alta ya rellena (estado de la navegación, no la URL).
+        const programar = inject(Router).currentNavigation()?.extras.state?.['programar'] as Partial<GastoProgramado> | undefined;
+        if (programar) this.programarSugerencia(programar);
+
         this.searchSubject.pipe(debounceTime(500), distinctUntilChanged()).subscribe((searchValue) => {
             this.searchTerm = searchValue;
             this.pageNumber = 1;
@@ -303,11 +310,12 @@ export class GastosProgramadosListPage extends BasePageComponent {
         });
     }
 
-    refreshTable() {
+    /** @param avisar false al arrastrar para recargar: ese gesto ya tiene su propio indicador. */
+    refreshTable(avisar = true) {
         this.pageNumber = 1;
         this.searchTerm = '';
         this.reloadGastos();
-        this.showInfo('Datos actualizados', 'Actualización');
+        if (avisar) this.showInfo('Datos actualizados', 'Actualización');
     }
 
     /** Abre el alta con los datos de una sugerencia de gasto recurrente. */
