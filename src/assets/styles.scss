@@ -254,6 +254,22 @@ html:root {
     padding-top: 0.75rem;
 }
 
+// Cabecera de día en las listas de movimientos ("Hoy · −45 €"), como en la app del banco.
+.kash-list-dia {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.75rem 0.25rem 0.375rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--text-color-secondary);
+
+    &:first-child {
+        padding-top: 0;
+    }
+}
+
 .kash-list-item {
     display: flex;
     align-items: center;

@@ -1,5 +1,6 @@
 import { Component, ChangeDetectionStrategy, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { EmptyStateComponent } from '@/shared/components/empty-state.component';
@@ -7,7 +8,7 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { ProgressBarModule } from 'primeng/progressbar';
 import { SelectModule } from 'primeng/select';
 import { TooltipModule } from 'primeng/tooltip';
-import { MessageService } from 'primeng/api';
+import { AvisoService } from '@/core/services/aviso.service';
 import { BasePageTemplateComponent } from '@sergioizq/ngx-crud-ui';
 import { EstadoPresupuesto, PlanificacionService } from '@/core/services/planificacion.service';
 import { CategoriaStore } from '@/features/categorias/store/categoria.store';
@@ -16,7 +17,7 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
 @Component({
     selector: 'app-presupuestos-page',
     standalone: true,
-    imports: [CommonModule, FormsModule, ButtonModule, EmptyStateComponent, InputNumberModule, ProgressBarModule, SelectModule, TooltipModule, BasePageTemplateComponent, HideAmountPipe],
+    imports: [CommonModule, FormsModule, RouterLink, ButtonModule, EmptyStateComponent, InputNumberModule, ProgressBarModule, SelectModule, TooltipModule, BasePageTemplateComponent, HideAmountPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     styles: [
         `
@@ -65,7 +66,7 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
 
                 @for (e of estados(); track e.categoriaId) {
                     <div class="fila">
-                        <div class="font-semibold">{{ e.categoriaNombre }}</div>
+                        <a class="font-semibold text-color no-underline hover:underline" [routerLink]="'/gastos'" [queryParams]="{ categoria: e.categoriaNombre }" pTooltip="Ver los gastos de este mes">{{ e.categoriaNombre }} <i class="pi pi-angle-right text-xs text-500"></i></a>
                         <div>
                             @if (e.limite != null) {
                                 <p-progressbar [value]="porcentajeBarra(e)" [showValue]="false" [styleClass]="'barra-' + e.nivel" />
@@ -93,7 +94,7 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
                     }
                 }
 
-                <div class="flex flex-wrap gap-2 align-items-center mt-4 pt-4 border-top-1 surface-border">
+                <div id="anadir-presupuesto" class="flex flex-wrap gap-2 align-items-center mt-4 pt-4 border-top-1 surface-border">
                     <span class="text-sm font-semibold mr-2">Añadir presupuesto:</span>
                     <p-select [options]="categoriasSinPresupuesto()" optionLabel="nombre" optionValue="id" [ngModel]="nuevaCategoria()" (ngModelChange)="nuevaCategoria.set($event)" [filter]="true" placeholder="Categoría" styleClass="w-full md:w-56" appendTo="body" />
                     <p-inputnumber [ngModel]="nuevoImporte()" (ngModelChange)="nuevoImporte.set($event)" mode="currency" currency="EUR" locale="es-ES" [min]="0" placeholder="Límite mensual" inputStyleClass="w-32" />
@@ -106,7 +107,7 @@ import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
 export class PresupuestosPage {
     private readonly planificacion = inject(PlanificacionService);
     private readonly categoriaStore = inject(CategoriaStore);
-    private readonly messageService = inject(MessageService);
+    private readonly avisos = inject(AvisoService);
 
     readonly mesActual = new Date().toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
 
@@ -130,11 +131,26 @@ export class PresupuestosPage {
     });
 
     constructor() {
-        this.cargar();
+        // ?categoria=<nombre> ("Ponerle un límite" desde Gastos): la deja elegida en "Añadir presupuesto".
+        const pedida = inject(ActivatedRoute).snapshot.queryParamMap.get('categoria');
+        const carga = this.cargar();
         this.categoriaStore
             .getRecent(10000)
             .then((lista) => this.categorias.set(lista.map((c) => ({ id: c.id, nombre: c.nombre }))))
+            .then(async () => {
+                if (pedida) await carga.then(() => this.preseleccionar(pedida));
+            })
             .catch(() => this.categorias.set([]));
+    }
+
+    /** Elige la categoría para añadirle límite y propone lo que lleva gastado este mes, redondeado hacia arriba. */
+    private preseleccionar(nombre: string): void {
+        const categoria = this.categorias().find((c) => c.nombre === nombre);
+        if (!categoria) return;
+        this.nuevaCategoria.set(categoria.id);
+        const gastado = this.estados().find((e) => e.categoriaId === categoria.id)?.gastado;
+        if (gastado) this.nuevoImporte.set(Math.ceil(gastado / 10) * 10);
+        setTimeout(() => document.getElementById('anadir-presupuesto')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
     }
 
     async cargar(forzar = false): Promise<void> {
@@ -190,7 +206,7 @@ export class PresupuestosPage {
                 const { [clave]: _, ...resto } = b;
                 return resto;
             });
-            this.messageService.add({ severity: 'success', summary: 'Presupuestos', detail: mensajeOk, life: 2500 });
+            this.avisos.exito('Presupuestos', mensajeOk, { vida: 2500, soloEscritorio: true });
             await this.cargar();
         } catch {
             // El interceptor HTTP ya muestra el error.

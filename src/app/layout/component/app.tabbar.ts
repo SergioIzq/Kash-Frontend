@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterModule } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { LayoutService } from '../service/layout.service';
+import { AccionNuevoService } from '../service/accion-nuevo.service';
 import { BandejaBancoService } from '@/core/services/bandeja-banco.service';
 import { haptic } from '@/shared/utils/haptic';
 
@@ -68,15 +69,16 @@ export class AppTabbar {
     private readonly url = toSignal(this.router.events.pipe(filter((e) => e instanceof NavigationEnd), map(() => this.router.url)), { initialValue: this.router.url });
     readonly enAltaRapida = computed(() => this.url().startsWith('/alta-rapida'));
 
+    private readonly accionNuevo = inject(AccionNuevoService);
+
     /**
-     * "+" contextual: en un listado con botón "Nuevo" (gastos, ingresos, traspasos, programados) abre ese alta,
-     * que es lo que el usuario espera ahí; en el resto de pantallas, la alta rápida.
-     * En móvil el botón flotante de cada listado está oculto (_mobile.scss), pero sigue en el DOM para esto.
+     * "+" contextual: en un listado con alta propia (gastos, ingresos, traspasos, programados; la registran con
+     * `alPulsarNuevo`) abre ese alta, que es lo que el usuario espera ahí; en el resto de pantallas, la alta rápida.
      */
     nuevo(): void {
         haptic('ligero');
-        const fab = document.querySelector<HTMLButtonElement>('.kash-fab button');
-        if (fab) fab.click();
+        const accion = this.accionNuevo.actual();
+        if (accion) accion();
         else this.router.navigateByUrl('/alta-rapida');
     }
 

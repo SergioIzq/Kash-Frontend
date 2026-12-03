@@ -6,9 +6,15 @@ export interface layoutConfig {
     primary?: string;
     surface?: string | undefined | null;
     darkTheme?: boolean;
+    /** El tema sigue al del sistema (claro/oscuro) en lugar de la elección manual. */
+    temaAuto?: boolean;
     menuMode?: string;
     hideAmounts?: boolean;
 }
+
+export type ModoTema = 'claro' | 'oscuro' | 'auto';
+
+const consultaOscuro = () => (typeof window !== 'undefined' && typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null);
 
 interface LayoutState {
     staticMenuDesktopInactive?: boolean;
@@ -65,6 +71,8 @@ export class LayoutService {
 
     isDarkTheme = computed(() => this.layoutConfig().darkTheme);
 
+    modoTema = computed<ModoTema>(() => (this.layoutConfig().temaAuto ? 'auto' : this.layoutConfig().darkTheme ? 'oscuro' : 'claro'));
+
     isAmountsHidden = computed(() => this.layoutConfig().hideAmounts);
 
     getPrimary = computed(() => this.layoutConfig().primary);
@@ -89,6 +97,10 @@ export class LayoutService {
         if (typeof window !== 'undefined') {
             this.toggleDarkMode(this._config);
             window.addEventListener('resize', () => this.isMobileView.set(window.innerWidth <= 991));
+            // En automático, el tema cambia en cuanto lo hace el del sistema (p. ej. al anochecer).
+            consultaOscuro()?.addEventListener('change', (e) => {
+                if (this.layoutConfig().temaAuto) this.layoutConfig.update((c) => ({ ...c, darkTheme: e.matches }));
+            });
         }
 
         effect(() => {
@@ -116,7 +128,9 @@ export class LayoutService {
             if (typeof window !== 'undefined' && localStorage) {
                 const savedConfig = localStorage.getItem(this.STORAGE_KEY);
                 if (savedConfig) {
-                    return { ...this.getDefaultConfig(), ...JSON.parse(savedConfig) };
+                    // Quien ya eligió tema antes de existir "automático" conserva su elección.
+                    const config: layoutConfig = { ...this.getDefaultConfig(), temaAuto: false, ...JSON.parse(savedConfig) };
+                    return config.temaAuto ? { ...config, darkTheme: !!consultaOscuro()?.matches } : config;
                 }
             }
         } catch (error) {
@@ -140,7 +154,8 @@ export class LayoutService {
             preset: 'Aura',
             primary: 'emerald',
             surface: null,
-            darkTheme: false,
+            darkTheme: !!consultaOscuro()?.matches,
+            temaAuto: true,
             menuMode: 'static',
             hideAmounts: false
         };
@@ -191,6 +206,13 @@ export class LayoutService {
                 m.removeAttribute('media'); // el tema lo elige la app, no la preferencia del sistema
             });
         });
+    }
+
+    /** Botón de tema: claro → oscuro → automático (según el sistema) → claro… */
+    ciclarTema(): void {
+        const siguiente: Record<ModoTema, ModoTema> = { claro: 'oscuro', oscuro: 'auto', auto: 'claro' };
+        const modo = siguiente[this.modoTema()];
+        this.layoutConfig.update((c) => ({ ...c, temaAuto: modo === 'auto', darkTheme: modo === 'auto' ? !!consultaOscuro()?.matches : modo === 'oscuro' }));
     }
 
     toggleAmountsVisibility(): void {

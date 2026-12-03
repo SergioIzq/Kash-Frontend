@@ -1,5 +1,8 @@
 import { SwipeEliminarDirective } from '@/shared/directives/swipe-eliminar.directive';
+import { DiaMovimientoPipe, claveDia, empiezaDia } from '@/shared/pipes/dia-movimiento.pipe';
 import { alArrastrarParaRecargar } from '@/layout/service/pull-to-refresh.service';
+import { alPulsarNuevo } from '@/layout/service/accion-nuevo.service';
+import { FiltrosMovimientos, SIN_FILTROS_MOVIMIENTOS, leerFiltrosMovimientos } from '@/shared/utils/enlace-movimientos.util';
 import { Component, inject, ChangeDetectionStrategy, signal, computed, effect, ViewChild, OnDestroy, HostListener } from '@angular/core';
 import { ConvertirTraspasoComponent, MovimientoATraspaso } from '@/shared/components/convertir-traspaso.component';
 import { BandejaBancoService } from '@/core/services/bandeja-banco.service';
@@ -47,7 +50,7 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
 @Component({
     selector: 'app-ingresos-list-page',
     standalone: true,
-    imports: [SwipeEliminarDirective, EmptyStateComponent, ConvertirTraspasoComponent,
+    imports: [DiaMovimientoPipe, SwipeEliminarDirective, EmptyStateComponent, ConvertirTraspasoComponent,
         CommonModule,
         FormsModule,
         ButtonModule,
@@ -229,7 +232,10 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
                         <p-dataView styleClass="kash-mobile-dataview" [value]="movimientosFiltrados()" [rows]="10" [paginator]="true" [loading]="ingresosStore.loadingMovimientosPeriodo()" [showCurrentPageReport]="true" currentPageReportTemplate="{first}-{last} de {totalRecords}">
                             <ng-template #list let-movimientos>
                                 <div class="kash-list">
-                                    @for (ingreso of movimientos; track ingreso.id) {
+                                    @for (ingreso of movimientos; track ingreso.id; let i = $index) {
+                                        @if (empiezaDia(movimientos, i)) {
+                                            <div class="kash-list-dia"><span>{{ ingreso.fecha | diaMovimiento }}</span><span>{{ totalDia(ingreso.fecha) | hideAmount:'currency' }}</span></div>
+                                        }
                                         <ng-container *ngTemplateOutlet="tarjetaIngreso; context: { $implicit: ingreso }" />
                                     }
                                 </div>
@@ -325,7 +331,10 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
                         </ng-template>
                         <ng-template #list let-ingresos>
                             <div class="kash-list">
-                                @for (ingreso of ingresos; track ingreso.id) {
+                                @for (ingreso of ingresos; track ingreso.id; let i = $index) {
+                                    @if (sortColumn() === 'fecha' && empiezaDia(ingresos, i)) {
+                                        <div class="kash-list-dia"><span>{{ ingreso.fecha | diaMovimiento }}</span></div>
+                                    }
                                     <ng-container *ngTemplateOutlet="tarjetaIngreso; context: { $implicit: ingreso }" />
                                 }
                             </div>
@@ -421,7 +430,8 @@ const CLAVE_PREFERENCIAS = 'kash_ingresos_listado';
 })
 export class IngresosListPage extends BasePageComponent implements OnDestroy {
     /** Móvil (app instalada): tirar hacia abajo desde arriba recarga la lista. */
-    private readonly recargaTactil = alArrastrarParaRecargar(() => this.refreshTable());
+    private readonly recargaTactil = alArrastrarParaRecargar(() => this.refreshTable(false));
+    private readonly nuevoTactil = alPulsarNuevo(() => this.openNew());
 
     ingresosStore = inject(IngresosStore);
     readonly bandeja = inject(BandejaBancoService);
@@ -564,6 +574,30 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
         this.menuAcciones?.toggle(event);
     }
 
+    /** Abre la tabla de Movimientos con los filtros de un enlace; quedan como chips y salen de la URL. */
+    private aplicarFiltrosEnlace(f: FiltrosMovimientos) {
+        this.vista.set('periodo');
+        this.limpiarFiltros();
+        this.filtroCategoria.set(f.categoria ?? null);
+        this.filtroCuenta.set(f.cuenta ?? null);
+        if (f.desde && f.hasta) {
+            this.rangoPersonalizado.set([f.desde, f.hasta]);
+            this.filtroPeriodoActivo.set('rango');
+        } else {
+            this.filtroPeriodoActivo.set('mes');
+        }
+        this.cargarMovimientosPeriodo();
+        this.router.navigate([], { queryParams: SIN_FILTROS_MOVIMIENTOS, queryParamsHandling: 'merge', replaceUrl: true });
+    }
+
+    readonly empiezaDia = empiezaDia;
+
+    /** Total de un día dentro del periodo filtrado (para la cabecera del día en la lista móvil). */
+    totalDia(fecha: string): number {
+        const dia = claveDia(fecha);
+        return this.movimientosFiltrados().reduce((t, m) => (claveDia(m.fecha) === dia ? t + m.importe : t), 0);
+    }
+
     limpiarFiltros() {
         this.filtroCategoria.set(null);
         this.filtroCuenta.set(null);
@@ -611,6 +645,9 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
         this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
             const id = params.get('editar');
             if (id) this.abrirParaEditar(id);
+            // Enlace con contexto (?categoria, ?cuenta, ?desde/?hasta) desde presupuestos, análisis, cuentas…
+            const filtros = leerFiltrosMovimientos(params);
+            if (filtros) this.aplicarFiltrosEnlace(filtros);
             // ?nuevo=1 (atajo I desde cualquier pantalla): abre el alta y limpia el parámetro.
             if (params.get('nuevo')) {
                 this.openNew();
@@ -643,13 +680,14 @@ export class IngresosListPage extends BasePageComponent implements OnDestroy {
      * Refrescar la tabla manualmente
      */
     // Recarga lo que se está viendo: el historial completo solo se pide si está abierto.
-    refreshTable() {
+    /** @param avisar false al arrastrar para recargar: ese gesto ya tiene su propio indicador. */
+    refreshTable(avisar = true) {
         if (this.vista() === 'periodo') {
             this.cargarMovimientosPeriodo();
         } else {
             this.reloadIngresos();
         }
-        this.showInfo('Datos actualizados', 'Actualización');
+        if (avisar) this.showInfo('Datos actualizados', 'Actualización');
     }
 
     /** Selecciona uno de los filtros rápidos ("Hoy" / "Esta semana" / "Este mes") de la tabla de Movimientos. */

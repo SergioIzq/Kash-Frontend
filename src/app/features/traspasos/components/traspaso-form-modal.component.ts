@@ -420,11 +420,8 @@ export class TraspasoFormModalComponent {
 
         // Validación de dominio: cuentas diferentes
         if (this.selectedCuentaOrigen.id === this.selectedCuentaDestino.id) {
-            this.messageService.add({
-                severity: 'error',
-                summary: 'Error de validación',
-                detail: 'La cuenta de origen y destino deben ser diferentes'
-            });
+            this.submitted.set(true); // pinta el error bajo la cuenta destino, al que lleva invalido()
+            this.avisos.invalido('La cuenta de origen y destino deben ser diferentes', 'Cuentas iguales');
             return;
         }
 

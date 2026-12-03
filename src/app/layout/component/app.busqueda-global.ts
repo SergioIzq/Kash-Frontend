@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, ElementRef, HostListener, inject, signal, viewChild } from '@angular/core';
+import { Component, ChangeDetectionStrategy, ElementRef, HostListener, computed, inject, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -11,20 +11,29 @@ import { ProveedorService } from '@/core/services/api/proveedor.service';
 import { PersonaService } from '@/core/services/api/persona.service';
 import { CuentaService } from '@/core/services/api/cuenta.service';
 import { CategoriaService } from '@/core/services/api/categoria.service';
+import { LayoutService } from '@/layout/service/layout.service';
 
 interface Resultado {
     grupo: string;
     icono: string;
     titulo: string;
     detalle: string;
-    ruta: string[];
+    ruta?: string[];
     query?: Record<string, string>;
+    /** Acciones que no navegan (ocultar importes, cambiar tema…). */
+    ejecutar?: () => void;
 }
+
+/** Quita tildes y mayúsculas para comparar ("analisis" encuentra "Análisis"). */
+const normalizar = (t: string) => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
 const RETARDO_MS = 300;
 const POR_GRUPO = 5;
 
-/** Buscador global (Ctrl+K o /): movimientos y catálogos desde cualquier pantalla. */
+/**
+ * Buscador global (Ctrl+K o /): acciones y pantallas de la app (sin escribir, como sugerencias) y, desde 2 letras,
+ * movimientos y catálogos. Categorías y cuentas llevan a sus gastos filtrados.
+ */
 @Component({
     selector: 'app-busqueda-global',
     standalone: true,
@@ -46,14 +55,12 @@ const POR_GRUPO = 5;
         <p-dialog [(visible)]="visible" [modal]="true" [dismissableMask]="true" [showHeader]="false" position="top" [style]="{ width: '40rem', maxWidth: '94vw', marginTop: '10vh' }" (onShow)="enfocar()" (onHide)="limpiar()">
             <div class="flex items-center gap-2 pt-3 pb-2 border-bottom-1 surface-border">
                 <i class="pi pi-search text-500"></i>
-                <input #campo type="text" class="flex-1 border-none outline-none bg-transparent text-lg text-color" placeholder="Buscar gastos, ingresos, conceptos, proveedores…" [ngModel]="texto()" (ngModelChange)="buscar($event)" (keydown)="teclado($event)" />
+                <input #campo type="text" class="flex-1 border-none outline-none bg-transparent text-lg text-color" placeholder="Busca o escribe una acción: «nuevo gasto», «presupuestos»…" [ngModel]="texto()" (ngModelChange)="buscar($event)" (keydown)="teclado($event)" />
                 <kbd>Esc</kbd>
             </div>
 
             <div class="py-2" style="max-height: 60vh; overflow-y: auto">
-                @if (texto().trim().length < 2) {
-                    <div class="text-500 text-sm p-3">Escribe al menos 2 letras. Usa ↑ ↓ y Enter para abrir.</div>
-                } @else if (buscando() && resultados().length === 0) {
+                @if (buscando() && resultados().length === 0) {
                     <div class="text-500 text-sm p-3">Buscando…</div>
                 } @else if (resultados().length === 0) {
                     <div class="text-500 text-sm p-3">Sin resultados para «{{ texto() }}».</div>
@@ -69,6 +76,9 @@ const POR_GRUPO = 5;
                                 @if (r.detalle) { <span class="text-xs text-500 truncate">{{ r.detalle }}</span> }
                             </div>
                         </div>
+                    }
+                    @if (texto().trim().length < 2) {
+                        <div class="text-500 text-xs px-3 pt-2">Escribe 2 letras para buscar también en tus movimientos. ↑ ↓ y Enter para abrir.</div>
                     }
                 }
             </div>
@@ -88,8 +98,38 @@ export class AppBusquedaGlobal {
     private readonly campo = viewChild<ElementRef<HTMLInputElement>>('campo');
 
     visible = false;
+    private readonly layout = inject(LayoutService);
+
     texto = signal('');
-    resultados = signal<Resultado[]>([]);
+    /** Lo que devuelve el servidor para el texto actual. */
+    private readonly remotos = signal<Resultado[]>([]);
+
+    private readonly acciones: Resultado[] = [
+        { grupo: 'Acciones', icono: 'pi pi-plus', titulo: 'Nuevo gasto', detalle: 'añadir registrar apuntar', ruta: ['/gastos'], query: { nuevo: '1' } },
+        { grupo: 'Acciones', icono: 'pi pi-plus', titulo: 'Nuevo ingreso', detalle: 'añadir registrar cobro nomina', ruta: ['/ingresos'], query: { nuevo: '1' } },
+        { grupo: 'Acciones', icono: 'pi pi-bolt', titulo: 'Alta rápida', detalle: 'nuevo gasto ingreso', ruta: ['/alta-rapida'] },
+        { grupo: 'Acciones', icono: 'pi pi-eye-slash', titulo: 'Ocultar / mostrar importes', detalle: 'privacidad cifras', ejecutar: () => this.layout.toggleAmountsVisibility() },
+        { grupo: 'Acciones', icono: 'pi pi-moon', titulo: 'Cambiar tema (claro, oscuro, automático)', detalle: 'modo oscuro noche', ejecutar: () => this.layout.ciclarTema() },
+        { grupo: 'Pantallas', icono: 'pi pi-home', titulo: 'Inicio', detalle: 'dashboard panel', ruta: ['/'] },
+        { grupo: 'Pantallas', icono: 'pi pi-arrow-down', titulo: 'Gastos', detalle: 'movimientos', ruta: ['/gastos'] },
+        { grupo: 'Pantallas', icono: 'pi pi-arrow-up', titulo: 'Ingresos', detalle: 'movimientos', ruta: ['/ingresos'] },
+        { grupo: 'Pantallas', icono: 'pi pi-chart-bar', titulo: 'Presupuestos', detalle: 'limites', ruta: ['/presupuestos'] },
+        { grupo: 'Pantallas', icono: 'pi pi-flag', titulo: 'Objetivos', detalle: 'ahorro metas', ruta: ['/objetivos'] },
+        { grupo: 'Pantallas', icono: 'pi pi-calendar', titulo: 'Resumen mensual', detalle: 'mes', ruta: ['/resumen-mensual'] },
+        { grupo: 'Pantallas', icono: 'pi pi-chart-line', titulo: 'Análisis', detalle: 'estadisticas graficos', ruta: ['/analisis'] },
+        { grupo: 'Pantallas', icono: 'pi pi-credit-card', titulo: 'Cuentas', detalle: 'saldos bancos', ruta: ['/cuentas'] },
+        { grupo: 'Pantallas', icono: 'pi pi-inbox', titulo: 'Bandeja del banco', detalle: 'pendientes revisar', ruta: ['/movimientos/banco'] },
+        { grupo: 'Pantallas', icono: 'pi pi-sync', titulo: 'Gastos programados', detalle: 'recurrentes suscripciones', ruta: ['/gastos-programados'] },
+        { grupo: 'Pantallas', icono: 'pi pi-users', titulo: 'Gastos compartidos', detalle: 'deudas', ruta: ['/compartidos'] },
+        { grupo: 'Pantallas', icono: 'pi pi-question-circle', titulo: 'Ayuda', detalle: 'atajos', ruta: ['/ayuda'] }
+    ];
+
+    /** Acciones y pantallas que encajan con lo escrito (todas si no hay texto), y después los datos del servidor. */
+    resultados = computed<Resultado[]>(() => {
+        const t = normalizar(this.texto().trim());
+        const acciones = this.acciones.filter((a) => !t || normalizar(`${a.titulo} ${a.detalle}`).includes(t)).map((a) => ({ ...a, detalle: '' }));
+        return [...(t ? acciones.slice(0, 4) : acciones), ...(t.length >= 2 ? this.remotos() : [])];
+    });
     buscando = signal(false);
     activo = signal(0);
 
@@ -115,7 +155,7 @@ export class AppBusquedaGlobal {
 
     limpiar(): void {
         this.texto.set('');
-        this.resultados.set([]);
+        this.remotos.set([]);
         this.activo.set(0);
     }
 
@@ -124,7 +164,7 @@ export class AppBusquedaGlobal {
         this.activo.set(0);
         if (this.temporizador) clearTimeout(this.temporizador);
         if (texto.trim().length < 2) {
-            this.resultados.set([]);
+            this.remotos.set([]);
             return;
         }
         this.temporizador = setTimeout(() => this.ejecutar(texto.trim()), RETARDO_MS);
@@ -146,7 +186,8 @@ export class AppBusquedaGlobal {
 
     ir(r: Resultado): void {
         this.visible = false;
-        this.router.navigate(r.ruta, { queryParams: r.query });
+        if (r.ejecutar) r.ejecutar();
+        else if (r.ruta) this.router.navigate(r.ruta, { queryParams: r.query });
     }
 
     private async ejecutar(texto: string): Promise<void> {
@@ -174,14 +215,14 @@ export class AppBusquedaGlobal {
         ]);
         if (id !== this.ultimaBusqueda) return;
 
-        this.resultados.set([
+        this.remotos.set([
             ...gastos.map((g) => ({ grupo: 'Gastos', icono: 'pi pi-arrow-down', titulo: `${g.conceptoNombre} · ${euros(g.importe)}`, detalle: `${fecha(g.fecha)} · ${g.categoriaNombre ?? ''} · ${g.cuentaNombre ?? ''}`, ruta: ['/gastos'], query: { editar: g.id } })),
             ...ingresos.map((i) => ({ grupo: 'Ingresos', icono: 'pi pi-arrow-up', titulo: `${i.conceptoNombre} · ${euros(i.importe)}`, detalle: `${fecha(i.fecha)} · ${i.categoriaNombre ?? ''} · ${i.cuentaNombre ?? ''}`, ruta: ['/ingresos'], query: { editar: i.id } })),
             ...conceptos.map((c) => ({ grupo: 'Conceptos', icono: 'pi pi-list', titulo: c.nombre, detalle: '', ruta: ['/conceptos'] })),
-            ...categorias.map((c) => ({ grupo: 'Categorías', icono: 'pi pi-tag', titulo: c.nombre, detalle: '', ruta: ['/categorias'] })),
+            ...categorias.map((c) => ({ grupo: 'Categorías', icono: 'pi pi-tag', titulo: c.nombre, detalle: 'Ver sus gastos de este mes', ruta: ['/gastos'], query: { categoria: c.nombre } })),
             ...proveedores.map((p) => ({ grupo: 'Proveedores', icono: 'pi pi-building', titulo: p.nombre, detalle: '', ruta: ['/proveedores'] })),
             ...personas.map((p) => ({ grupo: 'Personas', icono: 'pi pi-users', titulo: p.nombre, detalle: '', ruta: ['/personas'] })),
-            ...cuentas.map((c) => ({ grupo: 'Cuentas', icono: 'pi pi-credit-card', titulo: c.nombre, detalle: '', ruta: ['/cuentas'] }))
+            ...cuentas.map((c) => ({ grupo: 'Cuentas', icono: 'pi pi-credit-card', titulo: c.nombre, detalle: 'Ver sus gastos de este mes', ruta: ['/gastos'], query: { cuenta: c.nombre } }))
         ]);
         this.buscando.set(false);
     }

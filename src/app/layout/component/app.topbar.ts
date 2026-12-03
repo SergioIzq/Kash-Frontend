@@ -74,8 +74,8 @@ import { AuthStore } from '../../core/stores/auth.store';
                 <button type="button" class="layout-topbar-action kash-topbar-alta" routerLink="/alta-rapida" title="Alta rápida de gasto o ingreso" aria-label="Alta rápida de gasto o ingreso">
                     <i class="pi pi-plus"></i>
                 </button>
-                <button type="button" class="layout-topbar-action" (click)="toggleDarkMode()" [attr.aria-label]="layoutService.isDarkTheme() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'" [title]="layoutService.isDarkTheme() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'">
-                    <i [ngClass]="{ 'pi ': true, 'pi-moon': layoutService.isDarkTheme(), 'pi-sun': !layoutService.isDarkTheme() }"></i>
+                <button type="button" class="layout-topbar-action" (click)="layoutService.ciclarTema()" [attr.aria-label]="'Tema: ' + layoutService.modoTema() + '. Pulsa para cambiarlo'" [title]="'Tema ' + layoutService.modoTema() + ' (claro → oscuro → automático)'">
+                    <i [ngClass]="{ 'pi ': true, 'pi-sun': layoutService.modoTema() === 'claro', 'pi-moon': layoutService.modoTema() === 'oscuro', 'pi-desktop': layoutService.modoTema() === 'auto' }"></i>
                 </button>
                 <button type="button" class="layout-topbar-action" (click)="layoutService.toggleAmountsVisibility()" [title]="layoutService.isAmountsHidden() ? 'Mostrar importes' : 'Ocultar importes'" [attr.aria-label]="layoutService.isAmountsHidden() ? 'Mostrar importes' : 'Ocultar importes'" [attr.aria-pressed]="layoutService.isAmountsHidden()">
                     <i [ngClass]="{ 'pi ': true, 'pi-eye-slash': layoutService.isAmountsHidden(), 'pi-eye': !layoutService.isAmountsHidden() }"></i>
@@ -155,7 +155,7 @@ export class AppTopbar {
     }
 
     toggleDarkMode() {
-        this.layoutService.layoutConfig.update((state) => ({ ...state, darkTheme: !state.darkTheme }));
+        this.layoutService.ciclarTema();
     }
 
     logout() {

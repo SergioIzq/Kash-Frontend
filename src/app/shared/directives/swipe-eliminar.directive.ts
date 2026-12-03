@@ -1,10 +1,13 @@
-import { Directive, ElementRef, NgZone, OnDestroy, Renderer2, inject, input, output } from '@angular/core';
+import { Directive, ElementRef, OnDestroy, Renderer2, inject, input, output } from '@angular/core';
 import { haptic } from '@/shared/utils/haptic';
 
 /** Parte del ancho de la fila que hay que deslizar para borrar al soltar. */
 const UMBRAL = 0.4;
 /** Movimiento (px) antes de decidir si el gesto es horizontal (deslizar) o vertical (scroll). */
 const DECISION = 10;
+/** Duración (ms) del cierre del hueco que deja la fila borrada. */
+const COLAPSO_MS = 160;
+const PROPS_COLAPSO = ['height', 'margin-top', 'margin-bottom', 'padding-top', 'padding-bottom', 'border-top-width', 'border-bottom-width'];
 
 /**
  * Deslizar una fila hacia la izquierda para borrarla, como en Mail o Mensajes.
@@ -36,27 +39,21 @@ export class SwipeEliminarDirective implements OnDestroy {
 
     constructor() {
         if (typeof window === 'undefined' || !matchMedia('(pointer: coarse)').matches) return;
-        const zone = inject(NgZone);
-        zone.runOutsideAngular(() => {
-            const o = { passive: true };
-            this.el.addEventListener('touchstart', this.inicio, o);
-            this.el.addEventListener('touchmove', this.mover, { passive: false });
-            this.el.addEventListener('touchend', this.fin, o);
-            this.el.addEventListener('touchcancel', this.cancelar, o);
-            // Tras deslizar no debe abrirse la edición por el click que genera el navegador.
-            this.el.addEventListener('click', this.click, true);
-            this.quitar.push(() => {
-                this.el.removeEventListener('touchstart', this.inicio);
-                this.el.removeEventListener('touchmove', this.mover);
-                this.el.removeEventListener('touchend', this.fin);
-                this.el.removeEventListener('touchcancel', this.cancelar);
-                this.el.removeEventListener('click', this.click, true);
-            });
+        const o = { passive: true };
+        this.el.addEventListener('touchstart', this.inicio, o);
+        this.el.addEventListener('touchmove', this.mover, { passive: false });
+        this.el.addEventListener('touchend', this.fin, o);
+        this.el.addEventListener('touchcancel', this.cancelar, o);
+        // Tras deslizar no debe abrirse la edición por el click que genera el navegador.
+        this.el.addEventListener('click', this.click, true);
+        this.quitar.push(() => {
+            this.el.removeEventListener('touchstart', this.inicio);
+            this.el.removeEventListener('touchmove', this.mover);
+            this.el.removeEventListener('touchend', this.fin);
+            this.el.removeEventListener('touchcancel', this.cancelar);
+            this.el.removeEventListener('click', this.click, true);
         });
-        this.finEmit = () => zone.run(() => this.kashSwipeEliminar.emit());
     }
-
-    private finEmit: () => void = () => undefined;
 
     private readonly inicio = (e: TouchEvent) => {
         if (e.touches.length !== 1 || (e.target as HTMLElement).closest('button, a')) {
@@ -111,10 +108,13 @@ export class SwipeEliminarDirective implements OnDestroy {
         if (this.pasado) {
             this.el.style.transform = 'translateX(-100%)';
             haptic('exito');
-            // Deja ver la fila saliendo antes de borrarla; si el borrado falla, vuelve a su sitio.
+            // Deja ver la fila saliendo, cierra su hueco y entonces la borra; si el borrado falla, vuelve a su sitio.
             setTimeout(() => {
-                this.finEmit();
-                setTimeout(() => this.restaurar(), 600);
+                this.colapsar();
+                setTimeout(() => {
+                    this.kashSwipeEliminar.emit();
+                    setTimeout(() => this.restaurar(), 600);
+                }, COLAPSO_MS);
             }, 180);
         } else {
             this.restaurar();
@@ -167,7 +167,22 @@ export class SwipeEliminarDirective implements OnDestroy {
         return 'var(--surface-card)';
     }
 
+    /** Encoge la fila (y su fondo rojo) hasta 0 para que las de debajo suban suavemente en vez de saltar. */
+    private colapsar(): void {
+        const piezas = [this.el, this.fondo].filter((p): p is HTMLElement => !!p);
+        for (const p of piezas) {
+            p.style.height = `${p.offsetHeight}px`;
+            p.style.overflow = 'hidden';
+        }
+        void this.el.offsetHeight; // fija la altura actual como punto de partida de la transición
+        for (const p of piezas) {
+            p.style.transition = ['height', 'margin', 'padding', 'border-width'].map((prop) => `${prop} ${COLAPSO_MS}ms ease-out`).join(', ');
+            for (const prop of PROPS_COLAPSO) p.style.setProperty(prop, '0');
+        }
+    }
+
     private restaurar(): void {
+        for (const prop of ['overflow', ...PROPS_COLAPSO]) this.el.style.removeProperty(prop);
         this.el.style.transition = 'transform 200ms var(--kash-motion-easing, ease-out)';
         this.el.style.transform = '';
         const fondo = this.fondo;

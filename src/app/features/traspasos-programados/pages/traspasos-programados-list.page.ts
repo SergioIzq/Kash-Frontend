@@ -1,12 +1,12 @@
 import { SwipeEliminarDirective } from '@/shared/directives/swipe-eliminar.directive';
 import { alArrastrarParaRecargar } from '@/layout/service/pull-to-refresh.service';
+import { alPulsarNuevo } from '@/layout/service/accion-nuevo.service';
 import { Component, inject, ChangeDetectionStrategy, ViewChild, signal, computed, effect } from '@angular/core';
 import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
-import { MessageService } from 'primeng/api';
 import { Table, TableModule, TableLazyLoadEvent } from 'primeng/table';
 import { ToolbarModule } from 'primeng/toolbar';
 import { InputIconModule } from 'primeng/inputicon';
@@ -229,10 +229,10 @@ import { AvisoService } from '@/core/services/aviso.service';
 export class TraspasosProgramadosListPage {
     /** Móvil (app instalada): tirar hacia abajo desde arriba recarga la lista. */
     private readonly recargaTactil = alArrastrarParaRecargar(() => this.refreshTable());
+    private readonly nuevoTactil = alPulsarNuevo(() => this.openNew());
 
     traspasosStore = inject(TraspasosProgramadosStore);
     protected readonly layout = inject(LayoutService);
-    private messageService = inject(MessageService);
     private readonly avisos = inject(AvisoService);
 
     @ViewChild('dt') dt!: Table;
@@ -332,11 +332,8 @@ export class TraspasosProgramadosListPage {
     refreshTable() {
         this.traspasosStore.clearCache();
         this.reloadTraspasos();
-        this.messageService.add({
-            severity: 'info',
-            summary: 'Actualizado',
-            detail: 'Lista de traspasos programados actualizada'
-        });
+        // En móvil esto lo dispara también "arrastrar para recargar", que ya tiene su propio indicador.
+        this.avisos.info('Actualizado', 'Lista de traspasos programados actualizada', { soloEscritorio: true });
     }
 
     openNew() {
@@ -360,10 +357,10 @@ export class TraspasosProgramadosListPage {
             if (traspaso.id) {
                 const { id, ...updateData } = traspaso;
                 await this.traspasosStore.updateTraspaso({ id, traspaso: updateData });
-                this.messageService.add({ severity: 'success', summary: 'Actualizado', detail: 'Traspaso programado actualizado correctamente' });
+                this.avisos.exito('Actualizado', 'Traspaso programado actualizado correctamente', { soloEscritorio: true });
             } else {
                 await this.traspasosStore.createTraspaso(traspaso as unknown as TraspasoProgramadoCreate);
-                this.messageService.add({ severity: 'success', summary: 'Creado', detail: 'Traspaso programado creado correctamente' });
+                this.avisos.exito('Creado', 'Traspaso programado creado correctamente', { soloEscritorio: true });
             }
             this.hideDialog();
         } catch {
@@ -381,12 +378,7 @@ export class TraspasosProgramadosListPage {
             acceptButtonStyleClass: 'p-button-danger',
             accept: () =>
                 this.traspasosStore.deleteTraspaso(traspaso.id).then(
-                    () =>
-                        this.messageService.add({
-                            severity: 'success',
-                            summary: 'Eliminado',
-                            detail: 'Traspaso programado eliminado correctamente'
-                        }),
+                    () => this.avisos.exito('Eliminado', 'Traspaso programado eliminado correctamente', { soloEscritorio: true }),
                     () => undefined // el interceptor HTTP ya muestra el error
                 )
         });

@@ -4,7 +4,6 @@ import { RouterModule } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
 import { EmptyStateComponent } from '@/shared/components/empty-state.component';
-import { MessageService } from 'primeng/api';
 import { BasePageTemplateComponent } from '@sergioizq/ngx-crud-ui';
 import { MovimientoExtraService, SaldoPersona } from '@/core/services/api/movimiento-extra.service';
 import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
@@ -62,7 +61,6 @@ import { AvisoService } from '@/core/services/aviso.service';
 export class CompartidosPage {
     private readonly extras = inject(MovimientoExtraService);
     private readonly avisos = inject(AvisoService);
-    private readonly messageService = inject(MessageService);
 
     saldos = signal<SaldoPersona[]>([]);
     cargando = signal(true);
@@ -98,7 +96,7 @@ export class CompartidosPage {
                 try {
                     await firstValueFrom(this.extras.liquidar(s.personaId));
                     this.extras.invalidar();
-                    this.messageService.add({ severity: 'success', summary: 'Gastos compartidos', detail: `Deuda con ${s.personaNombre} liquidada`, life: 2500 });
+                    this.avisos.exito('Gastos compartidos', `Deuda con ${s.personaNombre} liquidada`, { vida: 2500, soloEscritorio: true });
                     await this.cargar();
                 } catch {
                     // El interceptor HTTP ya muestra el error.

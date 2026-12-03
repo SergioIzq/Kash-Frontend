@@ -1,6 +1,6 @@
 import { ConciliarCuentaComponent } from '../components/conciliar-cuenta.component';
 import { EmptyStateComponent } from '@/shared/components/empty-state.component';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { BancosConectadosComponent } from '../components/bancos-conectados.component';
 import { PrevisionSaldoComponent } from '../components/prevision-saldo.component';
 import { TooltipModule } from 'primeng/tooltip';
@@ -28,7 +28,7 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
 @Component({
     selector: 'app-cuentas-list-page',
     standalone: true,
-    imports: [EmptyStateComponent, CommonModule, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, DataViewModule, CuentaFormModalComponent, ConciliarCuentaComponent, BancosConectadosComponent, PrevisionSaldoComponent, TooltipModule, BasePageTemplateComponent, HelpGlossaryComponent, HideAmountPipe],
+    imports: [EmptyStateComponent, CommonModule, RouterLink, FormsModule, ButtonModule, InputTextModule, ToastModule, TableModule, ToolbarModule, InputIconModule, IconFieldModule, SkeletonModule, DataViewModule, CuentaFormModalComponent, ConciliarCuentaComponent, BancosConectadosComponent, PrevisionSaldoComponent, TooltipModule, BasePageTemplateComponent, HelpGlossaryComponent, HideAmountPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     styles: [`
         /* Toolbar responsive en móvil */
@@ -116,7 +116,7 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
                                 <td style="padding: 1rem">
                                     <div class="flex items-center gap-2">
                                         <i class="pi pi-credit-card text-primary"></i>
-                                        <span class="font-semibold">{{ cuenta.nombre }}</span>
+                                        <a class="font-semibold text-color no-underline hover:underline" [routerLink]="'/gastos'" [queryParams]="{ cuenta: cuenta.nombre }" pTooltip="Ver los gastos de este mes con esta cuenta">{{ cuenta.nombre }}</a>
                                     </div>
                                 </td>
                                 <td>
@@ -184,7 +184,7 @@ import { debounceTime, distinctUntilChanged, Subject } from 'rxjs';
                                     <div class="surface-card rounded-xl border border-surface-200 dark:border-surface-700 border-l-4 border-l-primary shadow-sm p-4">
                                         <div class="flex justify-between items-center gap-3 pb-3 border-b border-surface-200 dark:border-surface-700">
                                             <span class="font-semibold text-base text-900 flex items-center gap-2 min-w-0">
-                                                <i class="pi pi-credit-card text-primary"></i><span class="truncate">{{ cuenta.nombre }}</span>
+                                                <i class="pi pi-credit-card text-primary"></i><a class="truncate text-color no-underline" [routerLink]="'/gastos'" [queryParams]="{ cuenta: cuenta.nombre }">{{ cuenta.nombre }} <i class="pi pi-angle-right text-xs text-500"></i></a>
                                             </span>
                                             <span [class]="'font-bold text-lg whitespace-nowrap ' + (cuenta.saldo >= 0 ? 'text-green-500' : 'text-red-500')">{{ cuenta.saldo | hideAmount:'currency' }}</span>
                                         </div>

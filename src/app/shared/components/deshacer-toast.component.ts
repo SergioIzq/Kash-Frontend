@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, Injectable, inject, signal } from '
 import { MessageService } from 'primeng/api';
 import { ToastModule } from 'primeng/toast';
 import { ButtonModule } from 'primeng/button';
-import { AccionAviso } from '@/core/services/aviso.service';
+import { AccionAviso, AvisoService } from '@/core/services/aviso.service';
 
 const CLAVE = 'deshacer';
 const DURACION_MS = 8000;
@@ -18,6 +18,7 @@ interface DatosDeshacer {
 @Injectable({ providedIn: 'root' })
 export class DeshacerService {
     private readonly messages = inject(MessageService);
+    private readonly avisos = inject(AvisoService);
     readonly restaurando = signal(false);
 
     ofrecer(texto: string, restaurar: () => Promise<unknown>): void {
@@ -35,7 +36,8 @@ export class DeshacerService {
         try {
             await datos.restaurar();
             this.messages.clear(CLAVE);
-            this.messages.add({ severity: 'success', summary: 'Restaurado', detail: 'Se ha recuperado el movimiento.', life: 3000 });
+            // En móvil la fila reaparece en la lista: basta con eso.
+            this.avisos.exito('Restaurado', 'Se ha recuperado el movimiento.', { soloEscritorio: true });
         } catch (err) {
             this.messages.clear(CLAVE);
             // 409: fuera de la ventana de restauración o cuenta eliminada. El resto de errores ya los avisa el interceptor HTTP.

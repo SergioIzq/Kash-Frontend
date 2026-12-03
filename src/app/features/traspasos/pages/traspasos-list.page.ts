@@ -1,5 +1,6 @@
 import { SwipeEliminarDirective } from '@/shared/directives/swipe-eliminar.directive';
 import { alArrastrarParaRecargar } from '@/layout/service/pull-to-refresh.service';
+import { alPulsarNuevo } from '@/layout/service/accion-nuevo.service';
 import { Component, inject, ChangeDetectionStrategy, ViewChild, HostListener } from '@angular/core';
 import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { CommonModule } from '@angular/common';
@@ -211,7 +212,8 @@ import { TraspasoService } from '@/core/services/api/traspaso.service';
 })
 export class TraspasosListPage extends BasePageComponent {
     /** Móvil (app instalada): tirar hacia abajo desde arriba recarga la lista. */
-    private readonly recargaTactil = alArrastrarParaRecargar(() => this.refreshTable());
+    private readonly recargaTactil = alArrastrarParaRecargar(() => this.refreshTable(false));
+    private readonly nuevoTactil = alPulsarNuevo(() => this.openNew());
 
     traspasosStore = inject(TraspasosStore);
     protected readonly layout = inject(LayoutService);
@@ -299,11 +301,12 @@ export class TraspasosListPage extends BasePageComponent {
         });
     }
 
-    refreshTable() {
+    /** @param avisar false al arrastrar para recargar: ese gesto ya tiene su propio indicador. */
+    refreshTable(avisar = true) {
         this.pageNumber = 1;
         this.searchTerm = '';
         this.reloadTraspasos();
-        this.showInfo('Datos actualizados', 'Actualización');
+        if (avisar) this.showInfo('Datos actualizados', 'Actualización');
     }
 
     /** Atajo: N abre el alta (igual que en Gastos e Ingresos). */

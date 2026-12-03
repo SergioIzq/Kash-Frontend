@@ -7,6 +7,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { PasswordModule } from 'primeng/password';
 import { MessageModule } from 'primeng/message';
 import { AuthStore } from '../../../core/stores/auth.store';
+import { AvisoService } from '@/core/services/aviso.service';
 import { AuthWrapperComponent } from '../components/auth-wrapper.component';
 import { CommonModule } from '@angular/common';
 import { BasePageComponent, BasePageTemplateComponent } from '@sergioizq/ngx-crud-ui';
@@ -86,6 +87,7 @@ export class LoginPage extends BasePageComponent {
     private router = inject(Router);
     private route = inject(ActivatedRoute);
     private fb = inject(FormBuilder);
+    private readonly avisos = inject(AvisoService);
 
     protected override loadingSignal = this.authStore.loading;
     protected override skeletonType = 'form' as const;
@@ -123,11 +125,8 @@ export class LoginPage extends BasePageComponent {
         try {
             await this.authStore.login({ correo: correo!, contrasena: password! });
 
-            this.messageService.add({
-                severity: 'success',
-                summary: 'Bienvenido',
-                detail: 'Inicio de sesión exitoso'
-            });
+            // En móvil entrar en la app ya es la confirmación.
+            this.avisos.exito('Bienvenido', 'Inicio de sesión exitoso', { soloEscritorio: true });
 
             this.router.navigateByUrl(this.returnUrl);
         } catch (error) {
