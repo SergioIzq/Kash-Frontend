@@ -7,6 +7,9 @@ export interface TraspasoProgramado {
     cuentaDestinoId: string;
     cuentaDestinoNombre: string;
     importe: number;
+    /** Cuenta vinculada al banco: reconoce el recibo aunque el importe varíe hasta ± margenImporte %. */
+    importeVariable?: boolean;
+    margenImporte?: number | null;
     frecuencia: Frecuencia;
     fechaEjecucion: string;
     activo: boolean;
@@ -21,6 +24,9 @@ export interface TraspasoProgramadoCreate {
     cuentaOrigenId: string;
     cuentaDestinoId: string;
     importe: number;
+    /** Cuenta vinculada al banco: reconoce el recibo aunque el importe varíe hasta ± margenImporte %. */
+    importeVariable?: boolean;
+    margenImporte?: number | null;
     frecuencia: Frecuencia;
     fechaEjecucion: string;
     activo: boolean;

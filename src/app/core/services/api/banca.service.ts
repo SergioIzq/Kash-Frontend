@@ -85,6 +85,17 @@ export interface MovimientoBancoPendiente extends MovimientoPreview {
     /** Otra cuenta tuya que menciona la descripción: probablemente un traspaso a o desde ella. */
     traspasoCuentaId?: string | null;
     traspasoCuentaNombre?: string | null;
+    /** Programados que esperaban un movimiento así y no encajan con seguridad: «¿Es <programado>?». */
+    programadosCandidatos?: ProgramadoCandidato[] | null;
+}
+
+/** Ocurrencia esperada de un gasto, ingreso o traspaso programado que podría ser este pendiente. */
+export interface ProgramadoCandidato {
+    tipo: 'gasto' | 'ingreso' | 'traspaso';
+    programadoId: string;
+    nombre: string;
+    fechaPrevista: string;
+    importe: number;
 }
 
 /** Regla que Kash propone porque ese comercio se ha clasificado siempre igual. */
@@ -231,6 +242,17 @@ export class BancaService {
 
     confirmar(items: MovimientoBancoConfirmar[]): Promise<ImportarMovimientosResult> {
         return this.valor(this.http.post<Result<ImportarMovimientosResult>>(`${this.api}/pendientes/confirmar`, { items }));
+    }
+
+    /** El pendiente es esa ocurrencia del programado: lo crea con su clasificación y aprende cómo lo describe el banco. */
+    confirmarProgramado(id: string, candidato: ProgramadoCandidato): Promise<string> {
+        const { tipo, programadoId, fechaPrevista } = candidato;
+        return this.valor(this.http.post<Result<string>>(`${this.api}/pendientes/${id}/programado`, { tipo, programadoId, fechaPrevista }));
+    }
+
+    /** No es ninguno de los programados sugeridos: sigue el flujo normal y no se vuelve a sugerir. */
+    rechazarProgramado(id: string): Promise<void> {
+        return firstValueFrom(this.http.post<Result<unknown>>(`${this.api}/pendientes/${id}/rechazar-programado`, {})).then(() => undefined);
     }
 
     descartar(ids: string[]): Promise<number> {

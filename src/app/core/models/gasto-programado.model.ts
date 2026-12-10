@@ -3,6 +3,9 @@ export type Frecuencia = 'DIARIO' | 'SEMANAL' | 'MENSUAL' | 'ANUAL';
 export interface GastoProgramado {
     id: string;
     importe: number;
+    /** Cuenta vinculada al banco: reconoce el recibo aunque el importe varíe hasta ± margenImporte %. */
+    importeVariable?: boolean;
+    margenImporte?: number | null;
     frecuencia: Frecuencia;
     fechaEjecucion: string;
     activo: boolean;
@@ -25,6 +28,9 @@ export interface GastoProgramado {
 
 export interface GastoProgramadoCreate {
     importe: number;
+    /** Cuenta vinculada al banco: reconoce el recibo aunque el importe varíe hasta ± margenImporte %. */
+    importeVariable?: boolean;
+    margenImporte?: number | null;
     frecuencia: Frecuencia;
     fechaEjecucion: string;
     activo: boolean;
