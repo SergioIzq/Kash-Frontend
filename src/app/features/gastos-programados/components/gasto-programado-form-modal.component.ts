@@ -111,6 +111,19 @@ interface GastoProgramadoFormData extends Omit<Partial<GastoProgramado>, 'fechaE
                     @if (submitted() && !formData.importe) {
                         <small class="text-red-500 block mt-1">Requerido.</small>
                     }
+                    <div class="flex items-center gap-2 mt-2">
+                        <p-toggleswitch [(ngModel)]="formData.importeVariable" inputId="importeVariable"
+                            (onChange)="formData.margenImporte = formData.importeVariable ? (formData.margenImporte ?? 20) : null"></p-toggleswitch>
+                        <label for="importeVariable" class="text-sm text-gray-700 cursor-pointer">Importe variable</label>
+                        @if (formData.importeVariable) {
+                            <span class="text-sm text-gray-500">±</span>
+                            <input type="number" class="p-inputtext w-20 text-right" min="1" max="100" [(ngModel)]="formData.margenImporte" aria-label="Margen del importe (%)" />
+                            <span class="text-sm text-gray-500">%</span>
+                        }
+                    </div>
+                    @if (formData.importeVariable) {
+                        <small class="text-gray-500 block mt-1">Con la cuenta vinculada al banco, el recibo se reconoce aunque el importe cambie dentro de este margen.</small>
+                    }
                 </div>
 
                 <div class="col-span-12 md:col-span-6 field">
@@ -380,12 +393,8 @@ export class GastoProgramadoFormModalComponent {
             this.isVisible = this.visible();
         });
 
-        effect(() => {
-            const data = this.gastoProgramado();
-            if (data) {
-                this.loadFormData();
-            }
-        });
+        // Sin guarda: con null («Nuevo») también hay que limpiar el formulario de la edición anterior.
+        effect(() => this.loadFormData());
     }
 
     private loadFormData() {
