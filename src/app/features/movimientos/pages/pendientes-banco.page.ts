@@ -11,7 +11,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { AutoCompleteModule, AutoCompleteCompleteEvent } from 'primeng/autocomplete';
 import { TooltipModule } from 'primeng/tooltip';
 import { MessageService } from 'primeng/api';
-import { BancaService, MovimientoBancoPendiente } from '@/core/services/api/banca.service';
+import { BancaService, MovimientoBancoPendiente, ProgramadoCandidato } from '@/core/services/api/banca.service';
 import { ReglaCategorizacionService } from '@/core/services/api/regla-categorizacion.service';
 import { GastoService } from '@/core/services/api/gasto.service';
 import { IngresoService } from '@/core/services/api/ingreso.service';
@@ -138,7 +138,7 @@ const CHIPS = 5;
                 <div class="surface-50 border-round p-3 mb-3 text-sm">
                     <div class="flex flex-wrap items-center gap-2">
                         <i class="pi pi-bolt text-primary"></i>
-                        <span class="flex-1">{{ bandeja.automaticos().length }} movimiento(s) creados automáticamente esta semana porque encajan con tus reglas.</span>
+                        <span class="flex-1">{{ bandeja.automaticos().length }} movimiento(s) creados automáticamente esta semana porque encajan con tus reglas o programados.</span>
                         <p-button [label]="verAutomaticos() ? 'Ocultar' : 'Ver cuáles'" [text]="true" size="small" (onClick)="verAutomaticos.set(!verAutomaticos())" />
                     </div>
                     @if (verAutomaticos()) {
@@ -260,6 +260,19 @@ const CHIPS = 5;
                             }
                         }
                     </div>
+                    @if (f.programadosCandidatos?.length) {
+                        <div class="flex flex-wrap items-center gap-1 mt-1 text-xs">
+                            @for (c of f.programadosCandidatos; track c.programadoId + c.fechaPrevista) {
+                                <button type="button" class="kash-chip kash-chip-warn" [disabled]="procesando()" (click)="confirmarProgramado(f, c)"
+                                    [pTooltip]="'Lo registra con la clasificación del programado (previsto el ' + (c.fechaPrevista | date: 'd MMM') + ')'">
+                                    <i class="pi pi-calendar"></i>¿Es {{ c.nombre }}?
+                                </button>
+                            }
+                            <button type="button" class="kash-chip" [disabled]="procesando()" (click)="rechazarProgramado(f)" pTooltip="No es ninguno de estos programados: sigue como un movimiento normal">
+                                <i class="pi pi-times"></i>No
+                            </button>
+                        </div>
+                    }
                     @if (!f.reglaAplicada && !(f.comoTraspaso && pareja(f))) {
                         <div class="chips">
                             @for (c of frecuentes(f.tipo); track c) {
@@ -324,7 +337,7 @@ export class PendientesBancoPage {
         const grupos = new Map<string, Grupo>();
         for (const f of this.filas()) {
             // Los traspasos y lo que no tiene patrón van solos.
-            const clave = f.traspasoConId || !f.patronSugerido ? `id:${f.id}` : `${f.tipo}|${f.patronSugerido.toLowerCase()}`;
+            const clave = f.traspasoConId || f.programadosCandidatos?.length || !f.patronSugerido ? `id:${f.id}` : `${f.tipo}|${f.patronSugerido.toLowerCase()}`;
             const g = grupos.get(clave) ?? { clave, titulo: f.patronSugerido ?? f.descripcion, tipo: f.tipo, filas: [], total: 0 };
             g.filas.push(f);
             g.total += f.importe;
@@ -517,6 +530,32 @@ export class PendientesBancoPage {
             // El interceptor HTTP ya muestra el error.
         } finally {
             this.deshaciendo.set(null);
+        }
+    }
+
+    /** Es esa ocurrencia del programado: se crea con su clasificación y la próxima vez se reconoce sola. */
+    async confirmarProgramado(f: FilaPendiente, c: ProgramadoCandidato): Promise<void> {
+        this.procesando.set(true);
+        try {
+            await this.banca.confirmarProgramado(f.id, c);
+            this.quitar([f]);
+            this.messages.add({ severity: 'success', summary: 'Recibo registrado', detail: `${c.nombre}: la próxima vez se reconocerá solo.` });
+        } catch {
+            // El interceptor HTTP ya muestra el error.
+        } finally {
+            this.procesando.set(false);
+        }
+    }
+
+    async rechazarProgramado(f: FilaPendiente): Promise<void> {
+        this.procesando.set(true);
+        try {
+            await this.banca.rechazarProgramado(f.id);
+            this.filas.update((l) => l.map((x) => (x.id === f.id ? { ...x, programadosCandidatos: null } : x)));
+        } catch {
+            // El interceptor HTTP ya muestra el error.
+        } finally {
+            this.procesando.set(false);
         }
     }
 
