@@ -380,12 +380,8 @@ export class GastoProgramadoFormModalComponent {
             this.isVisible = this.visible();
         });
 
-        effect(() => {
-            const data = this.gastoProgramado();
-            if (data) {
-                this.loadFormData();
-            }
-        });
+        // Sin guarda: con null («Nuevo») también hay que limpiar el formulario de la edición anterior.
+        effect(() => this.loadFormData());
     }
 
     private loadFormData() {
