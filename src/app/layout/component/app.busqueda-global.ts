@@ -11,6 +11,7 @@ import { ProveedorService } from '@/core/services/api/proveedor.service';
 import { PersonaService } from '@/core/services/api/persona.service';
 import { CuentaService } from '@/core/services/api/cuenta.service';
 import { CategoriaService } from '@/core/services/api/categoria.service';
+import { hayDialogoAbierto } from '@/layout/service/atajos.service';
 import { LayoutService } from '@/layout/service/layout.service';
 
 interface Resultado {
@@ -139,10 +140,14 @@ export class AppBusquedaGlobal {
     @HostListener('document:keydown', ['$event'])
     atajo(event: KeyboardEvent): void {
         const escribiendo = (event.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]');
-        if (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') || (event.key === '/' && !escribiendo)) {
-            event.preventDefault();
-            this.abrir();
-        }
+        const ctrlK = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k';
+        if (!ctrlK && (event.key !== '/' || escribiendo)) return;
+
+        // Con un diálogo o panel delante no se abre: elegir un resultado navegaría y perdería lo que haya a medias.
+        const libre = !hayDialogoAbierto();
+        // Ctrl+K se cancela siempre para que el navegador no lleve el foco a su barra de búsqueda.
+        if (ctrlK || libre) event.preventDefault();
+        if (libre) this.abrir();
     }
 
     abrir(): void {
