@@ -11,7 +11,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { AutoCompleteModule, AutoCompleteCompleteEvent } from 'primeng/autocomplete';
 import { TooltipModule } from 'primeng/tooltip';
 import { MessageService } from 'primeng/api';
-import { BancaService, MovimientoBancoPendiente, ProgramadoCandidato } from '@/core/services/api/banca.service';
+import { BancaService, MovimientoBancoPendiente, MovimientoBancoResumen, ProgramadoCandidato } from '@/core/services/api/banca.service';
 import { ReglaCategorizacionService } from '@/core/services/api/regla-categorizacion.service';
 import { GastoService } from '@/core/services/api/gasto.service';
 import { IngresoService } from '@/core/services/api/ingreso.service';
@@ -20,6 +20,8 @@ import { ConceptoStore } from '@/features/conceptos/store/concepto.store';
 import { HideAmountPipe } from '@/shared/pipes/hide-amount.pipe';
 import { BandejaBancoService } from '@/core/services/bandeja-banco.service';
 import { fechaIsoLocal } from '@/shared/utils/prevision.util';
+import { DeshacerService } from '@/shared/components/deshacer-toast.component';
+import { BuscarEnBancoComponent } from '../components/buscar-en-banco.component';
 import { ConvertirTraspasoComponent, MovimientoATraspaso } from '@/shared/components/convertir-traspaso.component';
 
 type Tipo = 'gasto' | 'ingreso';
@@ -64,7 +66,7 @@ const CHIPS = 5;
 @Component({
     selector: 'app-pendientes-banco-page',
     standalone: true,
-    imports: [PanelSkeletonComponent, EmptyStateComponent, CommonModule, FormsModule, RouterModule, ButtonModule, CheckboxModule, InputTextModule, AutoCompleteModule, TooltipModule, HideAmountPipe, ConvertirTraspasoComponent],
+    imports: [PanelSkeletonComponent, EmptyStateComponent, CommonModule, FormsModule, RouterModule, ButtonModule, CheckboxModule, InputTextModule, AutoCompleteModule, TooltipModule, HideAmountPipe, ConvertirTraspasoComponent, BuscarEnBancoComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
     styles: [
         `
@@ -165,10 +167,16 @@ const CHIPS = 5;
                     @if (verSinConfirmar()) {
                         <div class="flex flex-col gap-1 mt-2" style="max-height: 14rem; overflow-y: auto">
                             @for (m of bandeja.sinConfirmar(); track m.id) {
-                                <a [routerLink]="m.tipo === 'gasto' ? '/gastos' : '/ingresos'" class="flex justify-between gap-3 py-1 border-bottom-1 surface-border text-900 no-underline">
-                                    <span class="truncate"><span class="text-500 mr-2">{{ m.fecha | date: 'dd/MM' }}</span>{{ m.descripcion }} <span class="text-500">· {{ m.cuentaNombre }}</span></span>
-                                    <span class="whitespace-nowrap" [class.text-red-500]="m.tipo === 'gasto'" [class.text-green-600]="m.tipo === 'ingreso'">{{ m.tipo === 'gasto' ? '−' : '+' }} {{ m.importe | hideAmount: 'currency' }}</span>
-                                </a>
+                                <div class="flex flex-wrap items-center justify-end gap-x-3 py-1 border-bottom-1 surface-border">
+                                    <a [routerLink]="m.tipo === 'gasto' ? '/gastos' : '/ingresos'" class="flex flex-1 justify-between gap-3 text-900 no-underline" style="min-width: min(16rem, 100%)">
+                                        <span class="truncate"><span class="text-500 mr-2">{{ m.fecha | date: 'dd/MM' }}</span>{{ m.descripcion }} <span class="text-500">· {{ m.cuentaNombre }}</span></span>
+                                        <span class="whitespace-nowrap" [class.text-red-500]="m.tipo === 'gasto'" [class.text-green-600]="m.tipo === 'ingreso'">{{ m.tipo === 'gasto' ? '−' : '+' }} {{ m.importe | hideAmount: 'currency' }}</span>
+                                    </a>
+                                    <span class="flex gap-1">
+                                        <p-button label="Buscar en el banco" icon="pi pi-search" size="small" [text]="true" [disabled]="!!verificando()" (onClick)="buscarEnBanco(m)" />
+                                        <p-button label="Ya está verificado" size="small" [text]="true" severity="secondary" [loading]="verificando() === m.id" [disabled]="!!verificando()" pTooltip="Lo das por bueno aunque el banco no lo confirme: no se vuelve a avisar" (onClick)="verificar(m)" />
+                                    </span>
+                                </div>
                             }
                         </div>
                     }
@@ -295,6 +303,7 @@ const CHIPS = 5;
         </ng-template>
 
         <app-convertir-traspaso [(visible)]="traspasoVisible" [movimiento]="traspasoMovimiento()" (hecho)="traspasoHecho($event)" />
+        <app-buscar-en-banco [(visible)]="buscarVisible" [movimiento]="buscarMovimiento()" (hecho)="enlazado($event)" (verificar)="verificar($event)" />
     `
 })
 export class PendientesBancoPage {
@@ -305,6 +314,7 @@ export class PendientesBancoPage {
     private readonly messages = inject(MessageService);
     private readonly categoriaStore = inject(CategoriaStore);
     private readonly conceptoStore = inject(ConceptoStore);
+    private readonly deshacer = inject(DeshacerService);
     readonly bandeja = inject(BandejaBancoService);
 
     filas = signal<FilaPendiente[]>([]);
@@ -320,6 +330,10 @@ export class PendientesBancoPage {
     conceptos = signal<string[]>([]);
     sugerencias = signal<string[]>([]);
     ofertas = signal<OfertaRegla[]>([]);
+    /** Id del movimiento del aviso que se está dando por verificado. */
+    verificando = signal<string | null>(null);
+    buscarVisible = signal(false);
+    buscarMovimiento = signal<MovimientoBancoResumen | null>(null);
     traspasoVisible = signal(false);
     traspasoMovimiento = signal<MovimientoATraspaso | null>(null);
     reglaEnEdicion = signal<OfertaRegla | null>(null);
@@ -530,6 +544,30 @@ export class PendientesBancoPage {
             // El interceptor HTTP ya muestra el error.
         } finally {
             this.deshaciendo.set(null);
+        }
+    }
+
+    buscarEnBanco(m: MovimientoBancoResumen): void {
+        this.buscarMovimiento.set(m);
+        this.buscarVisible.set(true);
+    }
+
+    /** El movimiento del banco puede ser uno de los pendientes: sale también de la bandeja. */
+    async enlazado(movimientoBancoId: string): Promise<void> {
+        this.filas.update((l) => l.filter((f) => f.id !== movimientoBancoId));
+        await this.bandeja.cargar(true);
+    }
+
+    async verificar(m: MovimientoBancoResumen): Promise<void> {
+        this.verificando.set(m.id);
+        try {
+            await this.banca.verificar(m);
+            await this.bandeja.cargar(true);
+            this.deshacer.ofrecer('Marcado como verificado', () => this.banca.quitarVerificacion(m.id).then(() => this.bandeja.cargar(true)), 'pi pi-check');
+        } catch {
+            // El interceptor HTTP ya muestra el error.
+        } finally {
+            this.verificando.set(null);
         }
     }
 
