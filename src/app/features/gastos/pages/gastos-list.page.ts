@@ -5,6 +5,7 @@ import { SwipeEliminarDirective } from '@/shared/directives/swipe-eliminar.direc
 import { AvisoGastoService } from '@/core/services/aviso-gasto.service';
 import { alArrastrarParaRecargar } from '@/layout/service/pull-to-refresh.service';
 import { alPulsarNuevo } from '@/layout/service/accion-nuevo.service';
+import { hayDialogoAbierto } from '@/layout/service/atajos.service';
 import { FiltrosMovimientos, SIN_FILTROS_MOVIMIENTOS, leerFiltrosMovimientos } from '@/shared/utils/enlace-movimientos.util';
 import { Component, inject, ChangeDetectionStrategy, signal, computed, effect, ViewChild, OnDestroy, HostListener } from '@angular/core';
 import { ConvertirTraspasoComponent, MovimientoATraspaso } from '@/shared/components/convertir-traspaso.component';
@@ -881,7 +882,7 @@ export class GastosListPage extends BasePageComponent implements OnDestroy {
     onAtajoNuevo(event: KeyboardEvent) {
         const destino = event.target as HTMLElement;
         const escribiendo = destino?.closest('input, textarea, select, [contenteditable="true"]');
-        if (event.key.toLowerCase() === 'n' && !event.ctrlKey && !event.metaKey && !event.altKey && !escribiendo && !this.gastoDialog()) {
+        if (event.key.toLowerCase() === 'n' && !event.ctrlKey && !event.metaKey && !event.altKey && !escribiendo && !this.gastoDialog() && !hayDialogoAbierto()) {
             event.preventDefault();
             this.openNew();
         }
