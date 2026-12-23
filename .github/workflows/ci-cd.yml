@@ -138,6 +138,59 @@ jobs:
       - name: Image digest
         run: echo ${{ steps.meta.outputs.digest }}
 
+  # Cada paso a main publicado queda registrado con un tag vMAYOR.MENOR.PARCHE. Va detrás de la imagen
+  # para que una publicación fallida no deje versión. El tag se sube con GITHUB_TOKEN, que no vuelve a
+  # lanzar este workflow aunque escuche 'v*.*.*'.
+  version:
+    name: Crear el tag de versión
+    runs-on: ubuntu-latest
+    needs: docker-build-and-push
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # historial y tags completos para calcular la versión
+
+      # Sube el parche del mayor tag existente (v1.0.0 si no hay ninguno). Los tags antiguos llevan
+      # sufijo (v3.0.1-Fix-...), así que solo se lee el principio. Menor y mayor se suben creando el
+      # tag a mano; la siguiente versión parte de él.
+      - name: Crear el tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          semver='^v[0-9]+\.[0-9]+\.[0-9]+'
+          for intento in 1 2 3; do
+            actual=$(git tag --points-at "$GITHUB_SHA" | grep -oE "$semver" | sort -V | tail -1 || true)
+            if [ -n "$actual" ]; then
+              echo "El commit ya tiene la versión $actual; no se crea otra."
+              exit 0
+            fi
+            ultima=$(git tag -l 'v*' | grep -oE "$semver" | sort -V | tail -1 || true)
+            if [ -z "$ultima" ]; then
+              version=v1.0.0
+            else
+              IFS=. read -r mayor menor parche <<< "${ultima#v}"
+              version="v$mayor.$menor.$((parche + 1))"
+            fi
+            git tag -a "$version" "$GITHUB_SHA" -m "$version ($GITHUB_WORKFLOW, $GITHUB_SHA)"
+            if git push origin "refs/tags/$version"; then
+              echo "Creada la versión $version."
+              exit 0
+            fi
+            # Otra ejecución publicó esa versión antes: se recalcula con los tags del remoto.
+            echo "::warning::No se pudo subir $version; se recalcula (intento $intento)."
+            git tag -d "$version"
+            git fetch --tags --force origin
+          done
+          echo "::error::No se pudo crear la versión tras 3 intentos."
+          exit 1
+
   notify:
     name: Notify Deployment
     runs-on: ubuntu-latest
