@@ -10,18 +10,18 @@ import { FileUploadHandlerEvent, FileUploadModule, FileUpload } from 'primeng/fi
 import { DividerModule } from 'primeng/divider';
 import { InputIconModule } from 'primeng/inputicon';
 import { IconFieldModule } from 'primeng/iconfield';
-import { DialogModule } from 'primeng/dialog';
 
 // Tu Arquitectura
 import { AuthStore } from '@/core/stores/auth.store';
 import { BackupService } from '@/core/services/backup.service';
 import { BasePageComponent, BasePageTemplateComponent } from '@sergioizq/ngx-crud-ui';
 import { ConfiguracionBancaComponent } from '@/features/cuentas/components/configuracion-banca.component';
+import { AccesosApiComponent } from '@/features/auth/components/accesos-api.component';
 
 @Component({
     selector: 'app-my-profile',
     standalone: true,
-    imports: [CommonModule, ReactiveFormsModule, CardModule, InputTextModule, ButtonModule, AvatarModule, FileUploadModule, DividerModule, InputIconModule, IconFieldModule, DialogModule, BasePageTemplateComponent, ConfiguracionBancaComponent],
+    imports: [CommonModule, ReactiveFormsModule, CardModule, InputTextModule, ButtonModule, AvatarModule, FileUploadModule, DividerModule, InputIconModule, IconFieldModule, BasePageTemplateComponent, ConfiguracionBancaComponent, AccesosApiComponent],
     styles: [
         `
             /* ESTILOS DEL AVATAR DE PERFIL (GRANDE) */
@@ -133,13 +133,7 @@ import { ConfiguracionBancaComponent } from '@/features/cuentas/components/confi
 
             <app-configuracion-banca />
 
-            <div class="card surface-card shadow-2 border-round p-6 mt-2">
-                <h3 class="text-900 font-semibold text-xl mb-2 mt-0">Accesos API</h3>
-                <p class="text-600 mb-4">
-                    Genera un token de acceso personal para autenticar integraciones externas, como el Atajo de iPhone. Generar un token nuevo invalida cualquier token anterior.
-                </p>
-                <p-button label="Crear token para Atajo iPhone" icon="pi pi-key" (onClick)="onGenerateApiToken()" [loading]="generatingToken()"></p-button>
-            </div>
+            <app-accesos-api />
 
             <div class="card surface-card shadow-2 border-round p-6 mt-2">
                 <h3 class="text-900 font-semibold text-xl mb-2 mt-0">Copia de seguridad</h3>
@@ -151,22 +145,6 @@ import { ConfiguracionBancaComponent } from '@/features/cuentas/components/confi
                     <small class="text-500 block mt-2">{{ progresoCopia() }}</small>
                 }
             </div>
-
-            <p-dialog header="Token de acceso generado" [visible]="tokenDialogVisible()" (visibleChange)="onTokenDialogVisibleChange($event)" [modal]="true" [style]="{ width: '600px' }" [closable]="true">
-                <div class="flex flex-col gap-3">
-                    <p class="text-600 m-0">
-                        Copia este token ahora. <strong>No se volverá a mostrar.</strong> Cualquier token anterior ha dejado de funcionar.
-                    </p>
-                    <div class="flex items-center gap-2">
-                        <input pInputText [value]="apiToken()" readonly class="w-full flex-1" />
-                        <p-button ariaLabel="Copiar token" icon="pi pi-copy" (onClick)="onCopyToken()" [outlined]="true"></p-button>
-                    </div>
-                </div>
-
-                <ng-template #footer>
-                    <p-button label="Cerrar" icon="pi pi-check" (onClick)="onTokenDialogVisibleChange(false)"></p-button>
-                </ng-template>
-            </p-dialog>
         </ngxc-base-page-template>
     `
 })
@@ -273,9 +251,7 @@ export class MyProfilePage extends BasePageComponent implements OnInit {
         }
     }
 
-    // --- Token de acceso API ---
-
-    generatingToken = signal(false);
+    // --- Copia de seguridad ---
 
     private readonly backupService = inject(BackupService);
     descargandoCopia = signal(false);
@@ -292,51 +268,6 @@ export class MyProfilePage extends BasePageComponent implements OnInit {
             this.progresoCopia.set('No se pudo generar la copia de seguridad.');
         } finally {
             this.descargandoCopia.set(false);
-        }
-    }
-    apiToken = signal<string | null>(null);
-    tokenDialogVisible = signal(false);
-
-    onGenerateApiToken() {
-        this.confirmAction('Se generará un nuevo token de acceso. Cualquier token anterior dejará de funcionar y las integraciones que lo usen (como el Atajo de iPhone) deberán actualizarse.', () => this.confirmedGenerateApiToken(), {
-            header: 'Generar token de acceso',
-            acceptLabel: 'Sí, generar',
-            rejectLabel: 'Cancelar'
-        });
-    }
-
-    private async confirmedGenerateApiToken() {
-        this.generatingToken.set(true);
-
-        try {
-            const token = await this.authStore.generateApiToken();
-            this.apiToken.set(token);
-            this.tokenDialogVisible.set(true);
-        } catch (error) {
-            console.error(error);
-            this.showError('No se pudo generar el token de acceso.');
-        } finally {
-            this.generatingToken.set(false);
-        }
-    }
-
-    async onCopyToken() {
-        const token = this.apiToken();
-        if (!token) return;
-
-        try {
-            await navigator.clipboard.writeText(token);
-            this.showSuccess('Token copiado al portapapeles.');
-        } catch (error) {
-            console.error(error);
-            this.showError('No se pudo copiar el token. Selecciónalo y cópialo manualmente.');
-        }
-    }
-
-    onTokenDialogVisibleChange(visible: boolean) {
-        this.tokenDialogVisible.set(visible);
-        if (!visible) {
-            this.apiToken.set(null);
         }
     }
 }
