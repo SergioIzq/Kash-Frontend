@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { DialogModule } from 'primeng/dialog';
-import { AtajosService, GRUPOS_ATAJOS, NAVEGACION } from '../service/atajos.service';
+import { AtajosService, GRUPOS_ATAJOS, NAVEGACION, hayDialogoAbierto } from '../service/atajos.service';
 import { LayoutService } from '../service/layout.service';
 import { AuthStore } from '@/core/stores/auth.store';
 
@@ -133,7 +133,7 @@ export class AppAtajos {
         const destino = event.target as HTMLElement | null;
         if (destino?.closest('input, textarea, select, [contenteditable="true"], [role="combobox"], [role="listbox"]')) return;
         // Con un diálogo o panel abierto (formularios, confirmaciones), solo la ayuda puede cerrarse con su propia tecla.
-        if (document.querySelector('.p-dialog-mask, .p-drawer-mask, .p-overlay-mask') && !this.atajos.ayudaVisible()) return;
+        if (hayDialogoAbierto() && !this.atajos.ayudaVisible()) return;
         if (!this.authStore.isAuthenticated()) return;
 
         const tecla = event.key.toLowerCase();

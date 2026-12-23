@@ -1,6 +1,7 @@
 import { SwipeEliminarDirective } from '@/shared/directives/swipe-eliminar.directive';
 import { alArrastrarParaRecargar } from '@/layout/service/pull-to-refresh.service';
 import { alPulsarNuevo } from '@/layout/service/accion-nuevo.service';
+import { hayDialogoAbierto } from '@/layout/service/atajos.service';
 import { Component, inject, ChangeDetectionStrategy, ViewChild, HostListener } from '@angular/core';
 import { EmptyStateComponent } from '@/shared/components/empty-state.component';
 import { CommonModule } from '@angular/common';
@@ -313,7 +314,7 @@ export class TraspasosListPage extends BasePageComponent {
     @HostListener('document:keydown', ['$event'])
     onAtajoNuevo(event: KeyboardEvent) {
         const escribiendo = (event.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]');
-        if (event.key.toLowerCase() === 'n' && !event.ctrlKey && !event.metaKey && !event.altKey && !escribiendo && !this.traspasoDialog) {
+        if (event.key.toLowerCase() === 'n' && !event.ctrlKey && !event.metaKey && !event.altKey && !escribiendo && !this.traspasoDialog && !hayDialogoAbierto()) {
             event.preventDefault();
             this.openNew();
         }
