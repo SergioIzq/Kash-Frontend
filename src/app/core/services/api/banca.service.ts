@@ -98,6 +98,19 @@ export interface ProgramadoCandidato {
     importe: number;
 }
 
+/** Movimiento ya leído del banco que podría ser uno apuntado a mano. */
+export interface CandidatoBanco {
+    id: string;
+    fecha: string;
+    descripcion: string;
+    importe: number;
+    /** Otro gasto o ingreso de Kash que ya está enlazado con él. */
+    duplicado?: MovimientoBancoResumen | null;
+}
+
+/** Cuál se conserva si está duplicado: el apuntado a mano o el que ya estaba enlazado con el banco. */
+export type ConservarDuplicado = 'apuntado' | 'existente';
+
 /** Regla que Kash propone porque ese comercio se ha clasificado siempre igual. */
 export interface SugerenciaRegla {
     patron: string;
@@ -223,6 +236,25 @@ export class BancaService {
     /** Apuntados a mano en cuentas vinculadas que, pasados 5 días, no aparecen en el banco. */
     sinConfirmar(): Promise<MovimientoBancoResumen[]> {
         return this.valor(this.http.get<Result<MovimientoBancoResumen[]>>(`${this.api}/sin-confirmar`));
+    }
+
+    /** Movimientos ya leídos del banco parecidos a uno del aviso, también los aceptados y descartados. */
+    candidatos(m: MovimientoBancoResumen): Promise<CandidatoBanco[]> {
+        return this.valor(this.http.get<Result<CandidatoBanco[]>>(`${this.api}/sin-confirmar/${m.id}/candidatos`, { params: { tipo: m.tipo } }));
+    }
+
+    /** Lo enlaza con ese movimiento del banco. Si está duplicado hay que decir cuál conservar; el otro va a la papelera. */
+    enlazar(m: MovimientoBancoResumen, movimientoBancoId: string, conservar?: ConservarDuplicado): Promise<unknown> {
+        return firstValueFrom(this.http.post(`${this.api}/sin-confirmar/${m.id}/enlazar`, { tipo: m.tipo, movimientoBancoId, conservar: conservar ?? null }));
+    }
+
+    /** Lo da por bueno aunque el banco no lo confirme: deja de salir en el aviso. */
+    verificar(m: MovimientoBancoResumen): Promise<unknown> {
+        return firstValueFrom(this.http.post(`${this.api}/sin-confirmar/${m.id}/verificar`, { tipo: m.tipo }));
+    }
+
+    quitarVerificacion(id: string): Promise<unknown> {
+        return firstValueFrom(this.http.delete(`${this.api}/sin-confirmar/${id}/verificar`));
     }
 
     /** Acepta una salida y una entrada de dos cuentas tuyas como un único traspaso. */
