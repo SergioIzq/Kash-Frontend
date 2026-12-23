@@ -53,6 +53,11 @@ export const GRUPOS_ATAJOS: GrupoAtajos[] = [
     }
 ];
 
+/** Hay un diálogo, panel lateral o confirmación delante: los atajos de teclado no deben actuar detrás. */
+export function hayDialogoAbierto(): boolean {
+    return document.querySelector('.p-dialog-mask, .p-drawer-mask, .p-overlay-mask') !== null;
+}
+
 /** Estado compartido de los atajos de teclado (la ayuda se puede abrir también desde la página de Ayuda). */
 @Injectable({ providedIn: 'root' })
 export class AtajosService {
