@@ -9,6 +9,7 @@ const DURACION_MS = 8000;
 
 interface DatosDeshacer {
     restaurar: () => Promise<unknown>;
+    icono: string;
 }
 
 /**
@@ -21,10 +22,10 @@ export class DeshacerService {
     private readonly avisos = inject(AvisoService);
     readonly restaurando = signal(false);
 
-    ofrecer(texto: string, restaurar: () => Promise<unknown>): void {
+    ofrecer(texto: string, restaurar: () => Promise<unknown>, icono = 'pi pi-trash'): void {
         // Un único aviso a la vez: el borrado anterior ya no se puede deshacer desde aquí (sigue en la papelera 30 días).
         this.messages.clear(CLAVE);
-        const datos: DatosDeshacer = { restaurar };
+        const datos: DatosDeshacer = { restaurar, icono };
         // `accion` la usa la snackbar móvil (SnackbarComponent); en escritorio la pinta la plantilla de abajo.
         const accion: AccionAviso = { etiqueta: 'Deshacer', ejecutar: () => this.deshacer(datos), ocupado: this.restaurando };
         this.messages.add({ key: CLAVE, severity: 'secondary', summary: texto, life: DURACION_MS, data: { ...datos, accion } });
@@ -60,7 +61,7 @@ export class DeshacerService {
         <p-toast key="deshacer" position="bottom-center" styleClass="kash-undo-toast">
             <ng-template let-message #message>
                 <div class="flex items-center gap-3 w-full">
-                    <i class="pi pi-trash text-500"></i>
+                    <i [class]="message.data.icono + ' text-500'"></i>
                     <span class="flex-1 font-medium">{{ message.summary }}</span>
                     <p-button label="Deshacer" [text]="true" size="small" [loading]="deshacer.restaurando()" (onClick)="deshacer.deshacer(message.data)" />
                 </div>
